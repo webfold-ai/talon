@@ -1,0 +1,33 @@
+[package]
+name = "sangsec"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "SangSec.lean ported to native Rust, no Lean/`sang` runtime dependency: one SecRule form for YARA/Sigma/Wazuh/Semgrep detection (DETECT), plus OBSERVE/ENFORCE/COMPLY/EDR/SEAL/LAW/LINT. Shared by talon, opsfold, and syndesi so the same rule-firing logic exists exactly once. Includes the talon mail-security MILTER adapter."
+keywords = ["security", "yara", "sigma", "detection", "trinity"]
+categories = ["command-line-utilities"]
+
+[dependencies]
+anyhow = "1"
+# subsumed into hashtrinity::crypto
+hashtrinity = { git = "https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git", branch = "main", features = ["codec"] }
+modelfold = { git = "https://gitlab.tas.twn.network/twn/ptyktos/modelfold.git", branch = "main" }
+# The talon mail adapter (absorbed): MILTER protocol + mail parsing + HTTP/smtp surfaces
+tokio = { version = "1", features = ["full"] }
+indymilter = "0.2"
+tracing = "0.1"
+regex = "1"
+serde = "1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+serde_json = "1"
+hex = "0.4"
+bytes = "1"
+
+mail-parser = "0.9"
+smtp-proto = "0.2"
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[[bin]]
+name = "talon"
+path = "src/bin/talon.rs"
