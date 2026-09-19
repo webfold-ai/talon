@@ -12,9 +12,6 @@ anyhow = "1"
 # subsumed into hashtrinity::crypto
 hashtrinity = { git = "https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git", branch = "main", features = ["codec"] }
 modelfold = { git = "https://gitlab.tas.twn.network/twn/ptyktos/modelfold.git", branch = "main" }
-# The talon mail adapter (absorbed): MILTER protocol + mail parsing + HTTP/smtp surfaces
-tokio = { version = "1", features = ["full"] }
-indymilter = "0.2"
 tracing = "0.1"
 regex = "1"
 serde = "1"
@@ -23,11 +20,24 @@ serde_json = "1"
 hex = "0.4"
 bytes = "1"
 
-mail-parser = "0.9"
-smtp-proto = "0.2"
+# The talon mail adapter (absorbed): MILTER protocol + mail parsing + HTTP/smtp
+# surfaces. Optional — indymilter pulls tokio::net::UnixListener unconditionally
+# with no cfg(unix) gate, so any lib consumer (e.g. webfold via bedrock/memoryfold)
+# that enabled this unconditionally could never cross-compile to Windows. Nothing
+# outside src/bin/talon.rs uses these; lib.rs's own #[tokio::test]s run off the
+# separate, already-minimal [dev-dependencies] tokio below.
+tokio = { version = "1", features = ["full"], optional = true }
+indymilter = { version = "0.2", optional = true }
+mail-parser = { version = "0.9", optional = true }
+smtp-proto = { version = "0.2", optional = true }
+
+[features]
+milter = ["dep:tokio", "dep:indymilter", "dep:mail-parser", "dep:smtp-proto"]
+
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }
 
 [[bin]]
 name = "talon"
 path = "src/bin/talon.rs"
+required-features = ["milter"]
