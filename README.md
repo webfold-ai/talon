@@ -18,6 +18,17 @@ cargo build --release
 cargo test
 ```
 
+## Scanning CLI
+
+`sangsec-scan` is a real, CI-gate-friendly command-line scanner over the library's own
+`SecRule` detection engine (`lift_yara`/`lift_sigma`/`lift_semgrep` + `hit`/`fires` in
+`src/lib.rs`) — see `SCANNING.md` for full usage, the built-in baseline ruleset, output
+format, and exit codes.
+
+```sh
+cargo run --release --bin sangsec-scan -- ./path/to/scan
+```
+
 ## History
 
 - 2026-09-08: extracted from `twn/RnD/fold` (= `Ptyktos/fold`) into `Ptyktos/biota`

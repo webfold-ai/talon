@@ -10,8 +10,12 @@ categories = ["command-line-utilities"]
 [dependencies]
 anyhow = "1"
 # subsumed into hashtrinity::crypto
-hashtrinity = { git = "https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git", branch = "main", features = ["codec"] }
-modelfold = { git = "https://gitlab.tas.twn.network/twn/ptyktos/modelfold.git", branch = "main" }
+# NOTE (feat/scanning-cli branch only): pointed at the GitHub mirrors under
+# the Ptyktos org for a build/CI experiment outside the private GitLab
+# network. Do NOT merge this change into main for anyone else — the
+# canonical source of truth remains gitlab.tas.twn.network.
+hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity.git", branch = "main", features = ["codec"] }
+modelfold = { git = "https://github.com/Ptyktos/modelfold.git", branch = "main" }
 # The talon mail adapter (absorbed): MILTER protocol + mail parsing + HTTP/smtp surfaces
 tokio = { version = "1", features = ["full"] }
 indymilter = "0.2"
@@ -31,3 +35,21 @@ tokio = { version = "1", features = ["macros", "rt"] }
 [[bin]]
 name = "talon"
 path = "src/bin/talon.rs"
+
+[[bin]]
+name = "sangsec-scan"
+path = "src/bin/sangsec-scan.rs"
+
+# NOTE (feat/scanning-cli branch only, do not merge to main): modelfold's own
+# Cargo.toml (both on GitLab and its GitHub mirror) still pins its internal
+# hashtrinity dependency at gitlab.tas.twn.network, which in turn pulls
+# lucas/apeiron from gitlab. The gitlab hashtrinity `main` branch currently
+# fails to build against gitlab apeiron `main` (E0432: `apeiron::Words` does
+# not exist at the apeiron crate root) — this is a pre-existing breakage in
+# the private dependency graph itself, reproduced against an unmodified
+# clone of this repo, independent of this GitHub-substitution experiment.
+# This [patch] redirects modelfold's transitive gitlab hashtrinity dependency
+# to the same GitHub mirror used above, so only one (self-contained, no
+# apeiron dependency) copy of hashtrinity is built.
+[patch."https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git"]
+hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity.git", branch = "main" }
