@@ -2412,11 +2412,20 @@ async fn dispatch_cmd(cmd: &str, rest: &[String]) -> Result<()> {
                     } else {
                         "\u{b7} inspect "
                     };
+                    // `soc_category`/`tim_verdict` are ADVISORY ONLY (TIM-SPEC.md T4) — a
+                    // report-friendly bucket alongside the real, deterministic `mark`/`isolated`
+                    // decision above, never a substitute for it. Printed for a human reading the
+                    // CLI output; never fed into `kv_set` or `kill_cmd` below.
+                    let advisory = match f.soc_category {
+                        Some(cat) => format!(" (advisory: {cat})"),
+                        None => " (advisory: uncertain)".to_string(),
+                    };
                     println!(
-                        "  {mark} pid={} {}  [{}]{}",
+                        "  {mark} pid={} {}  [{}]{}{}",
                         f.pid,
                         f.exe,
                         f.reasons.join(","),
+                        advisory,
                         if f.isolated {
                             format!("  \u{2192} {}", kill_cmd(&f.pid))
                         } else {

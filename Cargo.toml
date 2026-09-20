@@ -12,6 +12,15 @@ anyhow = "1"
 # subsumed into hashtrinity::crypto
 hashtrinity = { git = "https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git", branch = "main", features = ["codec"] }
 modelfold = { git = "https://gitlab.tas.twn.network/twn/ptyktos/modelfold.git", branch = "main" }
+# TIM-SPEC.md T4: advisory-only SOC-dashboard category label for EDR findings
+# (see `edr_pass`/`EdrFinding::soc_category`). `tim` pulls ITS OWN `modelfold`
+# from github.com/Ptyktos/modelfold (a separate git source from the gitlab
+# one pinned above) — this is a real, known duplicate-instance build cost
+# (modelfold compiles twice), not a type-safety risk: `tim`'s public API
+# (`Choice`/`Engine`/`Verdict`/`Example`/`Error`) never leaks a `modelfold`
+# type across the crate boundary, so sangsec's own `modelfold::CountLM` use
+# in `agentsec.rs` never has to unify with tim's internal `modelfold`.
+tim = { git = "https://github.com/Ptyktos/tim" }
 tracing = "0.1"
 regex = "1"
 serde = "1"
