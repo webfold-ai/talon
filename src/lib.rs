@@ -37,7 +37,7 @@ use std::sync::Arc;
 // TIM-SPEC.md T4 — advisory-only SOC-dashboard category for EDR findings
 // (§3d, near `edr_pass`). See the module note above `AttackCategory` there
 // for the hard boundary: this NEVER decides `isolated`/enforcement.
-use tim::{Choice, Engine, Example, Verdict as TimVerdict};
+use verdict::{Choice, Engine, Example, Verdict as TimVerdict};
 
 /// Lean's `String.trim`, EXACTLY — strips only `{' ', '\t', '\r', '\n'}` from both ends. Verified
 /// against `Init/Data/Char/Basic.lean`'s actual definition of `Char.isWhitespace` (`c = ' ' ||
@@ -951,18 +951,18 @@ fn node_residual(blocklist: &[String], procs: &[Proc], p: &Proc) -> (u32, Vec<St
 /// `reasons: Vec<String>` list, nothing more. Never read by any enforcement
 /// path; see the module note above.
 #[derive(Choice, Debug, Clone, Copy, PartialEq, Eq)]
-#[tim(
+#[verdict(
     instructions = "For an EDR finding that already fired at least one deterministic structural signal, which SOC report bucket best describes it for a human reading a dashboard?"
 )]
 enum AttackCategory {
     /// Matches a completed server→shell→net-tool ancestry (`kill_chain_fired`).
-    #[tim("The ancestry completed the server-to-shell-to-network-tool chain — command-and-control / reverse shell")]
+    #[verdict("The ancestry completed the server-to-shell-to-network-tool chain — command-and-control / reverse shell")]
     CommandAndControl,
     /// Matches a fileless/unbacked exe (`fileless_exe`), no completed kill chain.
-    #[tim("A fileless or unbacked executable (deleted inode or memfd) with no completed kill chain — defense evasion")]
+    #[verdict("A fileless or unbacked executable (deleted inode or memfd) with no completed kill chain — defense evasion")]
     DefenseEvasion,
     /// Matches only the weak signals (`suspicious_origin` and/or a blocklist `intel` hit).
-    #[tim("Only a weak signal fired — a world-writable origin path and/or a threat-intel hash hit, no kill chain, no fileless exe — staging or reconnaissance")]
+    #[verdict("Only a weak signal fired — a world-writable origin path and/or a threat-intel hash hit, no kill chain, no fileless exe — staging or reconnaissance")]
     StagingRecon,
 }
 
@@ -984,7 +984,7 @@ fn edr_category_state(exe: &str, reasons: &[String], chain: &[String]) -> String
 /// mapping (kill-chain > fileless > weak-signal-only) used ONLY to seed the
 /// advisory classifier's training set. This is not, and does not replace,
 /// any pre-existing sangsec heuristic — `AttackCategory` never existed before
-/// this block. It exists so `tim::Engine::distill` has a ground truth to
+/// this block. It exists so `verdict::Engine::distill` has a ground truth to
 /// learn from; the classifier's whole value-add over just hardcoding this
 /// same `if/else` at the call site is generalizing to exe/ancestry text it
 /// was not exactly trained on. Since the output is advisory-only, an

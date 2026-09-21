@@ -20,7 +20,7 @@ modelfold = { git = "https://gitlab.tas.twn.network/twn/ptyktos/modelfold.git", 
 # (`Choice`/`Engine`/`Verdict`/`Example`/`Error`) never leaks a `modelfold`
 # type across the crate boundary, so sangsec's own `modelfold::CountLM` use
 # in `agentsec.rs` never has to unify with tim's internal `modelfold`.
-tim = { git = "https://github.com/Ptyktos/tim" }
+verdict = { git = "https://github.com/Ptyktos/tim" }
 tracing = "0.1"
 regex = "1"
 serde = "1"
