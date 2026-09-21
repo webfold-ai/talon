@@ -2432,6 +2432,19 @@ async fn dispatch_cmd(cmd: &str, rest: &[String]) -> Result<()> {
                             String::new()
                         }
                     );
+                    // T5 hook (TIM-SPEC.md Part 4.3.2): record EVERY finding's tim verdict
+                    // (Act/Review/Escalate), not just isolated ones -- the Flagged-rate trend
+                    // needs the full population tim looked at, not the enforcement subset.
+                    // Separate key namespace ("tim_verdicts") from "findings" below on purpose:
+                    // advisory-only data, structurally unable to be read back into enforcement.
+                    kv_set(
+                        &pool,
+                        "tim_verdicts",
+                        &format!("edr:{}:{}:{}", tick, f.exe, f.pid),
+                        f.tim_verdict,
+                    )
+                    .await?;
+
                     if f.isolated {
                         kv_set(
                             &pool,
