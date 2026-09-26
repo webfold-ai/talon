@@ -1,4 +1,4 @@
-# Harness — commit sangsec regex support properly
+# Harness — commit sangsec parsing robustness fixes
 
 repo: /home/ctown/projects/.agent-work/scratch/claude-1000/-home-ctown-projects/7061523c-4401-425a-aac9-af39eb49ae49/scratchpad/sangsec-src · phase: Planning
 

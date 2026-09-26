@@ -261,24 +261,173 @@ fn yara_string_patterns(strings_block: &str) -> Vec<String> {
     out
 }
 
+/// Strip `//…`\n and `/*…*/` comments, respecting `"…"` string AND `/…/` regex boundaries — a
+/// comment marker, or a quote character, inside either is not a real comment or a real string.
+/// Byte-range slicing, never per-byte `char` reconstruction, so this is safe over any UTF-8
+/// content in a comment even though this crate's own rule/pattern text is ASCII.
+///
+/// The regex-awareness is not optional: a real YARA regex commonly puts `"` inside a character
+/// class (`["']?`, matching a literal quote character in scanned text) — with no concept of
+/// "inside a regex", a naive scanner reads that `"` as opening a real string and stays "inside a
+/// string" (suppressing comment detection) until some LATER, unrelated `"` happens to close it —
+/// in Sondera's actual corpus this silently swallowed a real rule's own `//` doc comments into
+/// "string content" and left them unstripped, corrupting the next stage's rule-boundary detection
+/// (see `rule_declaration_starts`, which needs the same tracking for the same reason: `"rule "`
+/// as literal regex-matchable text, not a comment, is just as real a false positive).
+fn strip_comments(src: &str) -> String {
+    enum Mode {
+        Normal,
+        Str,
+        Regex,
+    }
+    let bytes = src.as_bytes();
+    let mut out = String::with_capacity(src.len());
+    let mut i = 0;
+    let mut seg_start = 0;
+    let mut mode = Mode::Normal;
+    while i < bytes.len() {
+        match mode {
+            Mode::Str => {
+                if bytes[i] == b'\\' {
+                    i += 2;
+                } else {
+                    if bytes[i] == b'"' {
+                        mode = Mode::Normal;
+                    }
+                    i += 1;
+                }
+                continue;
+            }
+            Mode::Regex => {
+                if bytes[i] == b'\\' {
+                    i += 2;
+                } else {
+                    if bytes[i] == b'/' {
+                        mode = Mode::Normal;
+                    }
+                    i += 1;
+                }
+                continue;
+            }
+            Mode::Normal => {}
+        }
+        match bytes[i] {
+            b'"' => {
+                mode = Mode::Str;
+                i += 1;
+            }
+            b'/' if bytes.get(i + 1) == Some(&b'/') => {
+                out.push_str(&src[seg_start..i]);
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
+                seg_start = i; // keep the newline itself, so line-oriented callers stay sane
+            }
+            b'/' if bytes.get(i + 1) == Some(&b'*') => {
+                out.push_str(&src[seg_start..i]);
+                i += 2;
+                while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                    i += 1;
+                }
+                i = (i + 2).min(bytes.len());
+                seg_start = i;
+            }
+            b'/' => {
+                mode = Mode::Regex;
+                i += 1;
+            }
+            _ => i += 1,
+        }
+    }
+    out.push_str(&src[seg_start..]);
+    out
+}
+
+fn is_ident_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+/// Byte offsets immediately AFTER a genuine `rule ` keyword starting a real `rule NAME { … }`
+/// declaration in comment-stripped YARA source — never a `rule ` substring sitting inside a
+/// quoted string or regex literal (tracked below the same way `strip_comments` does), and never
+/// one that is really the tail of a longer identifier like `..._rule ` (Sondera's own corpus has
+/// exactly this shape — `first_real_rule`, `second_real_rule` — where a naive substring split
+/// treats every such identifier as ANOTHER spurious declaration boundary, in addition to the
+/// comment-borne false positive `strip_comments` already fixes). A real declaration requires a
+/// word boundary immediately before the `r` of `rule` (start-of-source, or the previous byte is
+/// not an identifier character).
+fn rule_declaration_starts(src: &str) -> Vec<usize> {
+    let bytes = src.as_bytes();
+    let mut starts = Vec::new();
+    let mut i = 0;
+    let mut in_string = false;
+    let mut in_regex = false;
+    while i < bytes.len() {
+        if in_string {
+            if bytes[i] == b'\\' {
+                i += 2;
+            } else {
+                in_string = bytes[i] != b'"';
+                i += 1;
+            }
+            continue;
+        }
+        if in_regex {
+            if bytes[i] == b'\\' {
+                i += 2;
+            } else {
+                in_regex = bytes[i] != b'/';
+                i += 1;
+            }
+            continue;
+        }
+        match bytes[i] {
+            b'"' => {
+                in_string = true;
+                i += 1;
+            }
+            b'/' => {
+                in_regex = true;
+                i += 1;
+            }
+            b'r' if src[i..].starts_with("rule ")
+                && (i == 0 || !is_ident_byte(bytes[i - 1])) =>
+            {
+                i += "rule ".len();
+                starts.push(i);
+            }
+            _ => i += 1,
+        }
+    }
+    starts
+}
+
 /// YARA → SecRules: each `rule` block's `strings:` section becomes the patterns (literal or
 /// `/regex/`, each carrying its own case-sensitivity — see `yara_string_patterns`), the
 /// `condition:` keyword the firing condition. Scoped to the `strings:`..`condition:` span, not
 /// the whole rule block: `meta:` fields (`description = "…"`, `severity = "…"`, …) are quoted
 /// text too, and treating them as match patterns — the previous global quote-scan's behavior —
-/// silently turned a rule's own documentation into part of what it matched against.
+/// silently turned a rule's own documentation into part of what it matched against. Comment-
+/// stripped and boundary-checked first — see `strip_comments`'s and `rule_declaration_starts`'s
+/// own docs for why a plain `split("rule ")` was not safe over real-world YARA content.
 pub fn lift_yara(src: &str) -> Vec<SecRule> {
-    src.split("rule ")
-        .skip(1)
-        .map(|b| {
+    let src = strip_comments(src);
+    let src = src.as_str();
+    let starts = rule_declaration_starts(src);
+    starts
+        .iter()
+        .enumerate()
+        .map(|(idx, &start)| {
+            let end = starts.get(idx + 1).copied().unwrap_or(src.len());
+            let b = &src[start..end];
             let name: String = b
                 .chars()
                 .take_while(|c| lean_is_alphanum(*c) || *c == '_')
                 .collect();
-            let strings_block = b.find("strings:").map_or("", |start| {
-                let after = &b[start + "strings:".len()..];
-                let end = after.find("condition:").unwrap_or(after.len());
-                &after[..end]
+            let strings_block = b.find("strings:").map_or("", |s| {
+                let after = &b[s + "strings:".len()..];
+                let e = after.find("condition:").unwrap_or(after.len());
+                &after[..e]
             });
             SecRule {
                 name: if name.is_empty() {
@@ -2109,6 +2258,41 @@ mod tests {
             .any(|p| p.contains("contains the word")));
         assert!(fires(&rules[0], "found secretprefix in the file"));
         assert!(fires(&rules[0], "leaked: api_key=abcdefghij1234"));
+    }
+
+    /// REGRESSION (found scanning Ptyktos/sondera-coding-agent-hooks' real corpus, not a
+    /// synthetic fixture): a rule's own doc comment mentioning another rule by name in prose
+    /// ("...rule other_rule_name covers...") is not a rule declaration, but a naive
+    /// `split("rule ")` can't tell the difference — it truncated the FIRST rule's real patterns
+    /// at the comment and manufactured a bogus, empty-patterned SECOND entry for the mentioned
+    /// name, ahead of that name's own real declaration.
+    #[test]
+    fn lift_yara_is_not_fooled_by_the_word_rule_inside_a_comment() {
+        let src = "rule first_real_rule {\n  strings:\n    // rule second_real_rule covers unrelated things.\n    $a = \"first-pattern\"\n  condition:\n    any of them\n}\nrule second_real_rule {\n  strings:\n    $b = \"second-pattern\"\n  condition:\n    any of them\n}\n";
+        let rules = lift_yara(src);
+        assert_eq!(
+            rules.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
+            vec!["first_real_rule", "second_real_rule"]
+        );
+        assert_eq!(rules[0].patterns, vec!["first-pattern"]);
+        assert_eq!(rules[1].patterns, vec!["second-pattern"]);
+    }
+
+    /// REGRESSION (found on the real corpus, not synthetic): a `"` inside a regex character
+    /// class (`["']?`, matching a literal quote in scanned text) is not a real string quote —
+    /// treating it as one left the scanner "inside a string" until some LATER, unrelated `"`
+    /// happened to close it, silently swallowing a real rule's own `//` doc comments as if they
+    /// were string content and leaving them unstripped, which in turn hid a second real rule
+    /// declaration from `lift_yara` entirely.
+    #[test]
+    fn lift_yara_is_not_confused_by_a_quote_inside_a_regex_character_class() {
+        let src = "rule with_quote_in_regex {\n  strings:\n    $a = /[\"']?foo/ nocase\n  condition:\n    any of them\n}\nrule after_it {\n  strings:\n    // a real comment that must actually be stripped\n    $b = \"bar\"\n  condition:\n    any of them\n}\n";
+        let rules = lift_yara(src);
+        assert_eq!(
+            rules.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
+            vec!["with_quote_in_regex", "after_it"]
+        );
+        assert_eq!(rules[1].patterns, vec!["bar"]);
     }
 
     #[test]
