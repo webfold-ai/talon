@@ -101,9 +101,41 @@ pub struct SecRule {
     pub cond: Cond,
 }
 
-/// A pattern matches iff it occurs in the target (substring) — the membership face.
+/// A pattern matches iff it occurs in the target: substring for a plain literal, or a real regex
+/// match (via `hashtrinity::tregex`, this workspace's own regex engine — never the `regex` crate)
+/// for a `/pattern/`-delimited one — the membership face, extended with two conventions this
+/// crate's own sibling `regex_lite` module already uses elsewhere in this ecosystem so a pattern
+/// string's own spelling tells you how it matches, with no side-channel flag needed:
+///   - `(?i)` prefix: case-insensitive (YARA's `nocase` / an inline regex `i` flag lower to this
+///     at lift time — see `lift_yara`). ASCII-only folding (`lean_to_lower`), matching this
+///     crate's own documented Lean-parity stance on case elsewhere in this file.
+///   - `/…/` delimiters: the body is a regex, not a literal.
+/// A malformed regex never panics or matches everything — it simply never fires (same fail-closed
+/// direction as an empty pattern).
 pub fn hit(target: &str, pat: &str) -> bool {
-    !pat.is_empty() && target.contains(pat)
+    if pat.is_empty() {
+        return false;
+    }
+    let (pat, insensitive) = match pat.strip_prefix("(?i)") {
+        Some(rest) => (rest, true),
+        None => (pat, false),
+    };
+    if let Some(body) = pat.strip_prefix('/').and_then(|s| s.strip_suffix('/')) {
+        let (body, target) = if insensitive {
+            (lean_to_lower(body), lean_to_lower(target))
+        } else {
+            (body.to_string(), target.to_string())
+        };
+        return match hashtrinity::tregex::Regex::new(&body) {
+            Ok(re) => re.is_match(target.as_bytes()),
+            Err(_) => false,
+        };
+    }
+    if insensitive {
+        lean_to_lower(target).contains(&lean_to_lower(pat))
+    } else {
+        target.contains(pat)
+    }
 }
 
 /// Does a condition fire, given how many of a rule's `total` patterns matched? Type-agnostic —
@@ -147,8 +179,94 @@ fn cond_of(block: &str) -> Cond {
     }
 }
 
-/// YARA → SecRules: each `rule` block's `"…"` strings are the patterns, the `condition:`
-/// keyword the firing condition.
+/// The text of a line starting at byte offset `from`, up to (not including) the next `\n` or end
+/// of `s` — used to look for a trailing `nocase` modifier after a string/regex definition without
+/// scanning past it into the next definition.
+fn line_remainder(s: &str, from: usize) -> &str {
+    let bytes = s.as_bytes();
+    let end = bytes[from..]
+        .iter()
+        .position(|&b| b == b'\n')
+        .map_or(bytes.len(), |p| from + p);
+    &s[from..end]
+}
+
+/// `(?i)`-prefix `pat` iff `nocase` — the shared spelling `hit`/`lift_yara`/`lift_semgrep` all use
+/// for "this pattern's match should ignore case" (see `hit`'s own doc for why a prefix and not a
+/// side-channel flag).
+fn apply_nocase(pat: String, nocase: bool) -> String {
+    if nocase {
+        format!("(?i){pat}")
+    } else {
+        pat
+    }
+}
+
+/// Every `$name = "literal"` / `$name = /regex/` string definition inside a YARA `strings:`
+/// block, each already carrying its own case-sensitivity via `apply_nocase` (from a trailing
+/// `nocase` keyword, or — for a regex — an inline `/…/i` flag). Byte-scanned rather than
+/// `quoted_by`-style global quote-splitting so a `//` line comment never gets misread as a regex
+/// delimiter, and a `\"`/`\/` escape inside a string/regex body never ends it early. Hex-byte
+/// patterns (`{ 4D 5A }`) are not YARA `strings:` this crate's `SecRule` model can represent (it
+/// has no byte-pattern face) and are silently skipped, same as an unsupported construct anywhere
+/// else in this crate's lifters — not a panic, not a wrong match.
+fn yara_string_patterns(strings_block: &str) -> Vec<String> {
+    let bytes = strings_block.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'/' if bytes.get(i + 1) == Some(&b'/') => {
+                // `//` line comment: skip to end of line so its text is never scanned as content.
+                i = line_remainder(strings_block, i).len() + i;
+            }
+            b'"' => {
+                let start = i + 1;
+                let mut j = start;
+                while j < bytes.len() && bytes[j] != b'"' {
+                    j += if bytes[j] == b'\\' { 2 } else { 1 };
+                }
+                if j >= bytes.len() {
+                    break; // unterminated string: stop, don't emit a partial pattern
+                }
+                let body = strings_block[start..j].to_string();
+                let nocase = line_remainder(strings_block, j + 1).contains("nocase");
+                out.push(apply_nocase(body, nocase));
+                i = j + 1;
+            }
+            b'/' => {
+                let start = i + 1;
+                let mut j = start;
+                while j < bytes.len() && bytes[j] != b'/' && bytes[j] != b'\n' {
+                    j += if bytes[j] == b'\\' { 2 } else { 1 };
+                }
+                if j >= bytes.len() || bytes[j] == b'\n' {
+                    i += 1; // not a real `/…/` delimiter on this line (e.g. a lone division-ish
+                    continue; // char in a comment); move on one byte and keep scanning.
+                }
+                let body = format!("/{}/", &strings_block[start..j]);
+                let mut k = j + 1;
+                let mut inline_i = false;
+                while k < bytes.len() && bytes[k].is_ascii_alphabetic() {
+                    inline_i |= bytes[k] == b'i';
+                    k += 1;
+                }
+                let nocase = inline_i || line_remainder(strings_block, k).contains("nocase");
+                out.push(apply_nocase(body, nocase));
+                i = k;
+            }
+            _ => i += 1,
+        }
+    }
+    out
+}
+
+/// YARA → SecRules: each `rule` block's `strings:` section becomes the patterns (literal or
+/// `/regex/`, each carrying its own case-sensitivity — see `yara_string_patterns`), the
+/// `condition:` keyword the firing condition. Scoped to the `strings:`..`condition:` span, not
+/// the whole rule block: `meta:` fields (`description = "…"`, `severity = "…"`, …) are quoted
+/// text too, and treating them as match patterns — the previous global quote-scan's behavior —
+/// silently turned a rule's own documentation into part of what it matched against.
 pub fn lift_yara(src: &str) -> Vec<SecRule> {
     src.split("rule ")
         .skip(1)
@@ -157,13 +275,18 @@ pub fn lift_yara(src: &str) -> Vec<SecRule> {
                 .chars()
                 .take_while(|c| lean_is_alphanum(*c) || *c == '_')
                 .collect();
+            let strings_block = b.find("strings:").map_or("", |start| {
+                let after = &b[start + "strings:".len()..];
+                let end = after.find("condition:").unwrap_or(after.len());
+                &after[..end]
+            });
             SecRule {
                 name: if name.is_empty() {
                     "yara".to_string()
                 } else {
                     name
                 },
-                patterns: quoted_by('"', b),
+                patterns: yara_string_patterns(strings_block),
                 cond: cond_of(b),
             }
         })
@@ -1941,6 +2064,51 @@ mod tests {
             &rules[0],
             "function run() { eval(base64_decode(input)); }"
         ));
+    }
+
+    #[test]
+    fn hit_matches_a_real_regex_pattern_case_sensitive_and_insensitive() {
+        // The same shape as Sondera's secrets.yar api-key rule, minus the quote characters in its
+        // char class (a Rust string-literal-escaping concern, not a regex-capability one).
+        let pat = "/api[_-]?key[:=][A-Za-z0-9_-]{20,}/";
+        assert!(hit("const cfg = api_key=abcdefghijklmnopqrstuvwx;", pat));
+        assert!(!hit("no secret here", pat));
+
+        let ci_pat = format!("(?i){pat}");
+        assert!(hit("API_KEY=abcdefghijklmnopqrstuvwx", &ci_pat));
+    }
+
+    #[test]
+    fn hit_matches_a_nocase_literal_case_insensitively_but_not_a_plain_one() {
+        assert!(hit("RM -RF /tmp", "(?i)rm -rf"));
+        assert!(!hit("RM -RF /tmp", "rm -rf"));
+        // Case-sensitive literals (e.g. a base64 blob) are unaffected by this change.
+        assert!(hit("payload YmFzaA== end", "YmFzaA=="));
+        assert!(!hit("payload ymfzaa== end", "YmFzaA=="));
+    }
+
+    #[test]
+    fn hit_never_panics_on_a_malformed_regex_and_simply_does_not_fire() {
+        assert!(!hit("anything", "/[/"));
+    }
+
+    #[test]
+    fn lift_yara_extracts_nocase_literals_and_regex_patterns_with_flags() {
+        let src = "rule ApiKeyLeak {\n  meta:\n    description = \"contains the word key\"\n  strings:\n    $lit = \"SecretPrefix\" nocase\n    $re = /api[_-]?key[:=][A-Za-z0-9]{10,}/i // trailing comment\n  condition:\n    any of them\n}\n";
+        let rules = lift_yara(src);
+        assert_eq!(rules.len(), 1);
+        assert_eq!(
+            rules[0].patterns,
+            vec!["(?i)SecretPrefix", "(?i)/api[_-]?key[:=][A-Za-z0-9]{10,}/"]
+        );
+        // The meta `description` field must never become a match pattern (regression: the
+        // previous global quote-scan would have picked up "contains the word key" too).
+        assert!(!rules[0]
+            .patterns
+            .iter()
+            .any(|p| p.contains("contains the word")));
+        assert!(fires(&rules[0], "found secretprefix in the file"));
+        assert!(fires(&rules[0], "leaked: api_key=abcdefghij1234"));
     }
 
     #[test]
