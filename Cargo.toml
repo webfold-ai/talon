@@ -10,17 +10,15 @@ categories = ["command-line-utilities"]
 [dependencies]
 anyhow = "1"
 # subsumed into hashtrinity::crypto
-hashtrinity = { git = "https://gitlab.tas.twn.network/twn/ptyktos/hashtrinity.git", branch = "main", features = ["codec"] }
-modelfold = { git = "https://gitlab.tas.twn.network/twn/ptyktos/modelfold.git", branch = "main" }
+hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "2c36b995c82c073c71df7c28b14c62665d62cbf0", features = ["codec"] }
+modelfold = { git = "https://github.com/Ptyktos/modelfold" }
 # TIM-SPEC.md T4: advisory-only SOC-dashboard category label for EDR findings
-# (see `edr_pass`/`EdrFinding::soc_category`). `tim` pulls ITS OWN `modelfold`
-# from github.com/Ptyktos/modelfold (a separate git source from the gitlab
-# one pinned above) — this is a real, known duplicate-instance build cost
-# (modelfold compiles twice), not a type-safety risk: `tim`'s public API
-# (`Choice`/`Engine`/`Verdict`/`Example`/`Error`) never leaks a `modelfold`
-# type across the crate boundary, so sangsec's own `modelfold::CountLM` use
-# in `agentsec.rs` never has to unify with tim's internal `modelfold`.
-verdict = { git = "https://github.com/Ptyktos/tim" }
+# (see `edr_pass`/`EdrFinding::soc_category`). The `verdict` crate (formerly
+# referenced as `Ptyktos/tim`) resolves `modelfold` from the same GitHub source
+# as this crate, so modelfold compiles once; `verdict`'s public API
+# (`Choice`/`Engine`/`Verdict`/`Example`/`Error`) never leaks a `modelfold` type
+# regardless.
+verdict = { git = "https://github.com/Ptyktos/verdict" }
 tracing = "0.1"
 regex = "1"
 serde = "1"
