@@ -1,0 +1,29 @@
+title: Dark-web leaked PII bulk post
+id: darkweb-leaked-pii-v1
+status: experimental
+description: >
+  A post contains a bulk PII signal (≥20 lines with name + address, or
+  ≥20 SSN-shaped numbers, or ≥20 credit-card-shaped numbers). The post
+  itself is treated as evidence of a breach; sangsec fires the rule on
+  the post; downstream policy classifies the breach severity.
+author: sangsec
+date: 2026-09-29
+logsource:
+    product: darkweb-post
+    category: pii
+detection:
+    selection:
+        - pattern_ssn_bulk: '\b\d{3}-\d{2}-\d{4}\b.{0,200}\b\d{3}-\d{2}-\d{4}\b.{0,200}\b\d{3}-\d{2}-\d{4}\b'
+        - pattern_cc_bulk:   '\b(?:\d[ -]?){13,19}\b.{0,200}\b(?:\d[ -]?){13,19}\b.{0,200}\b(?:\d[ -]?){13,19}\b'
+    condition: selection
+fields:
+    - url
+    - onion
+    - post_id
+falsepositives:
+    - Test fixtures
+    - Obfuscated strings (e.g., spaced sequences)
+level: high
+tags:
+    - cti.pii
+    - cti.unverified

@@ -1,0 +1,35 @@
+# darkweb-policy.tsv
+#
+# Loaded by `sangsec::parse_policy`. Maps finding patterns (regex substrings)
+# to a control id + effect (violates | satisfies).
+#
+# Convention: a finding rule name appears in the `pattern` column, the
+# control it touches in `control`, and the direction in `effect`.
+# `violates` = the finding is a violation of the control.
+# `satisfies` = the finding shows the control is in compliance.
+
+crypto_btc_bech32_address	DW-IOC-001	violates
+crypto_xmr_monero_address	DW-IOC-001	violates
+crypto_eth_address	DW-IOC-001	violates
+crypto_ltc_address	DW-IOC-001	violates
+crypto_bch_cashaddr	DW-IOC-001	violates
+onion_v3_address	DW-IOC-002	violates
+onion_v2_address_legacy	DW-IOC-002	satisfies
+email_disposable_provider	DW-IOC-003	violates
+email_with_credential_hint	DW-IOC-004	violates
+email_plus_url	DW-IOC-004	violates
+domain_high_risk_tld	DW-IOC-005	violates
+domain_punycode_idn	DW-IOC-005	violates
+url_with_ip	DW-IOC-005	violates
+url_nonstandard_scheme	DW-ADV-002	violates
+hash_md5	DW-IOC-006	satisfies
+hash_sha1	DW-IOC-006	satisfies
+hash_sha256	DW-IOC-006	satisfies
+hash_sha512	DW-IOC-006	satisfies
+tarpit_infinite_response_marker	DW-ADV-001	violates
+honeypot_link_density	DW-ADV-001	violates
+crawler_fingerprint_ack	DW-ADV-001	violates
+hidden_canary_link	DW-ADV-001	violates
+darkweb-ransomware-claim-v1	DW-CLM-001	violates
+darkweb-credential-dump-v1	DW-CLM-002	violates
+darkweb-leaked-pii-v1	DW-CLM-003	violates
