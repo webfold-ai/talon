@@ -11,9 +11,8 @@ rule tarpit_infinite_response_marker
 {
     meta:
         author      = "sangsec"
-        description = "Tar-pit anti-crawler signature: a body that loops many short links with no terminating markup"
-        severity    = "high"
-        category    = "adversarial-surface"
+        severity = "sev-high"
+        category = "cti-adversarial-surface"
     strings:
         // 200+ short anchor tags in a row, separated by whitespace
         $a = /(<a [^>]{1,80}href=[\"'][^\"']{1,80}[\"']>(\s*[\.\w]{1,3}\s*){200,}<\/a>)/
@@ -25,9 +24,8 @@ rule honeypot_link_density
 {
     meta:
         author      = "sangsec"
-        description = "Page contains a high density of off-domain links (honeypot marker)"
-        severity    = "high"
-        category    = "adversarial-surface"
+        severity = "sev-high"
+        category = "cti-adversarial-surface"
     strings:
         $a = /<a [^>]+href=\"https?:\/\/[^\"]+\"/ ascii
     condition:
@@ -38,9 +36,8 @@ rule crawler_fingerprint_ack
 {
     meta:
         author      = "sangsec"
-        description = "Body acknowledges a known crawler user-agent (probe / tar-pit trigger)"
-        severity    = "high"
-        category    = "adversarial-surface"
+        severity = "sev-high"
+        category = "cti-adversarial-surface"
     strings:
         $a = "we see you, bot" ascii nocase
         $b = "headless browser detected" ascii nocase
@@ -53,9 +50,8 @@ rule hidden_canary_link
 {
     meta:
         author      = "sangsec"
-        description = "Hidden canary link in body (operator trap for unauthorized crawlers)"
-        severity    = "medium"
-        category    = "adversarial-surface"
+        severity = "sev-medium"
+        category = "cti-adversarial-surface"
     strings:
         $a = /display\s*:\s*none[^{}]*<a [^>]+>/mi
         $b = /visibility\s*:\s*hidden[^{}]*<a [^>]+>/mi
