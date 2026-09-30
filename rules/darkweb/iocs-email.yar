@@ -4,9 +4,8 @@ rule email_disposable_provider
 {
     meta:
         author      = "sangsec"
-        description = "Email at a known-disposable provider (likely throwaway / actor-controlled)"
-        severity    = "medium"
-        category    = "email"
+        severity = "sev-medium"
+        category = "cti-email-ioc"
     strings:
         $a = /@mailinator\.com\b/   ascii nocase
         $b = /@guerrillamail\b/    ascii nocase
@@ -24,9 +23,8 @@ rule email_with_credential_hint
 {
     meta:
         author      = "sangsec"
-        description = "Email + adjacent password/secret hint"
-        severity    = "high"
-        category    = "credential"
+        severity = "sev-high"
+        category = "cti-email-ioc"
     strings:
         $a = /pass(word)?\s*[:=]\s*\S+/ ascii nocase
         $b = /(login|user(name)?)\s*[:=]\s*\S+/ ascii nocase
@@ -39,9 +37,8 @@ rule email_plus_url
 {
     meta:
         author      = "sangsec"
-        description = "Email + URL on the same line (likely credentials or phishing)"
-        severity    = "medium"
-        category    = "credential"
+        severity = "sev-medium"
+        category = "cti-email-ioc"
     strings:
         $a = /[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}.{0,200}https?:\/\// ascii nocase
     condition:
