@@ -1,0 +1,59 @@
+# Semgrep rule — darkweb-pii-redact
+#
+# Watches the corpus pipeline itself for redaction correctness.
+# Fires if a recognised PII span is concatenated into the redacted output
+# without its surrounding `[ENTITY_TYPE]` replacement — i.e., a redaction
+# regression in the pipeline.
+#
+# Compatible with sangsec::lift_semgrep.
+
+rules:
+  - id: darkweb-redact-bypass-email
+    message: >
+      A redacted output contains an email-shaped span that was not
+      replaced with `[EMAIL]`. This is a redaction regression — the
+      sangsec scan should have caught it, or the redact step ran
+      against the wrong file.
+    severity: ERROR
+    languages: [generic]
+    pattern-either:
+      - pattern-regex: '\b[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}\b'
+    paths:
+      include:
+        - "*.md.redacted"
+        - "*.jsonl"
+    metadata:
+      author: sangsec
+      category: darkweb-redact-correctness
+
+  - id: darkweb-redact-bypass-btc
+    message: >
+      A redacted output contains a Bitcoin bech32 address that was not
+      replaced with `[CRYPTO_WALLET]`.
+    severity: ERROR
+    languages: [generic]
+    pattern-either:
+      - pattern-regex: '\bbc1[0-9a-z]{25,42}\b'
+    paths:
+      include:
+        - "*.md.redacted"
+        - "*.jsonl"
+    metadata:
+      author: sangsec
+      category: darkweb-redact-correctness
+
+  - id: darkweb-redact-bypass-onion
+    message: >
+      A redacted output contains a Tor v3 onion address that was not
+      replaced with `[ONION]`.
+    severity: ERROR
+    languages: [generic]
+    pattern-either:
+      - pattern-regex: '\b[0-9a-z2-7]{56}\.onion\b'
+    paths:
+      include:
+        - "*.md.redacted"
+        - "*.jsonl"
+    metadata:
+      author: sangsec
+      category: darkweb-redact-correctness

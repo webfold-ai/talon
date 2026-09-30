@@ -1,0 +1,16 @@
+# darkweb-controls.tsv
+#
+# Loaded by `sangsec::parse_controls` for `eval_compliance`. One control per row.
+# Format: <id><TAB><name>
+
+DW-IOC-001	Crypto wallet IOC exposed in raw capture (must move to restricted tier; never copy to LLM input)
+DW-IOC-002	Onion address exposed (TLP:AMBER minimum; controlled distribution)
+DW-IOC-003	Email at disposable provider (likely throwaway / actor-controlled; treat as PII)
+DW-IOC-004	Credential hint adjacent to email (must redact before any tier export)
+DW-IOC-005	Domain under high-abuse TLD or punycode (review before any cross-zone correlation)
+DW-IOC-006	Hash-shaped string (structural IOC; cross-check against intel feeds before elevating)
+DW-ADV-001	Adversarial surface marker (tar-pit / honeypot) — throttle, do not comply, do not escalate
+DW-ADV-002	Non-HTTP URL scheme on page (potential phishing / dropper; flag for review)
+DW-CLM-001	Ransomware victim claim (unverified; require corroboration before incident response)
+DW-CLM-002	Credential dump post (unverified; require corroboration before customer notification)
+DW-CLM-003	Bulk PII post (unverified; require corroboration before regulator notification)

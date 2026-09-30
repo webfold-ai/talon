@@ -1,0 +1,39 @@
+title: Dark-web ransomware victim claim
+id: darkweb-ransomware-claim-v1
+status: experimental
+description: >
+  A leak-postal post claims a specific organisation is a ransomware victim.
+  The post itself is an unverified claim until corroborated. This rule fires
+  on the claim; downstream policy decides whether to elevate to "confirmed
+  incident" (sangsec::eval_compliance + OpenCTI review).
+author: sangsec
+date: 2026-09-29
+references:
+  - https://github.com/Ptyktos/sangsec
+logsource:
+    product: darkweb-post
+    category: claim
+detection:
+    selection:
+        keywords:
+            - ransomware
+            - encrypted
+            - leaked
+            - stolen data
+            - exfiltrated
+            - all files
+            - your data
+            - we have your
+    condition: selection
+fields:
+    - url
+    - onion
+    - post_id
+falsepositives:
+    - Security blog commentary that quotes the same words without claiming victim
+    - Threat-intel vendor write-ups citing a known breach
+level: informational
+tags:
+    - attack.impact
+    - cti.claim
+    - cti.unverified
