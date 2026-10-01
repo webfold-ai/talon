@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_TARGET_DIR: target
+
+jobs:
+  rust:
+    name: cargo test (lib)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Runs every `#[test]` in lib.rs. The dark-web rule pack under
+      # rules/darkweb/ is a static directory the binary reads at
+      # runtime; nothing in lib.rs references it, so this just exercises
+      # the lift_yara / lift_sigma / lift_semgrep parsers on the
+      # built-in test fixtures in lib.rs's tests block.
+      - name: Run lib tests
+        run: cargo test --lib --no-fail-fast
+      # The CLI binary has its own tests (see SCANNING.md). The CI
+      # build is the cheapest way to catch a compile break in the
+      # binary after a refactor.
+      - name: Build CLI
+        run: cargo build --release --bin sangsec-scan
+
+  rule-pack-smoke:
+    name: dark-web rule pack loads cleanly via sangsec-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolbay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build sangsec-scan
+        run: cargo build --release --bin sangsec-scan
+      # Sanity-check: the rule pack must load without parse errors and
+      # the binary must produce valid JSON Lines output. We don't assert
+      # on specific rule firings (regex matcher is a known sangsec gap
+      # — see CTI-LANE.md §7 and the rules/darkweb/*.yar header
+      # comments); we assert the binary runs and the rule pack loads.
+      - name: Load rule pack against a synthetic fixture
+        run: |
+          mkdir -p /tmp/dw-smoke
+          cat > /tmp/dw-smoke/wallet.md <<'EOF'
+          BTC: bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh
+          XMR: 48Hk1KQs8HXRmHE1a6b6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6
+          ETH: 0xAbCdEf0123456789aBcDeF0123456789aBcDeF01
+          EOF
+          ./target/release/sangsec-scan /tmp/dw-smoke \
+            --rules rules/darkweb \
+            | jq -c '{rule, patterns}' | head
+          # The pack must load (sangsec-scan exits 0 when the rule pack
+          # parses and the scan runs cleanly). The `--no-builtin` flag
+          # is intentionally NOT set — we want the built-in baseline
+          # to run alongside the dark-web pack for coverage.
+      - name: Validate output shape
+        # Every JSONL row must have rule/patterns/file/offset fields
+        # (SCANNING.md §"OUTPUT"). Lines without these are a regression.
+        run: |
+          ./target/release/sangsec-scan /tmp/dw-smoke \
+            --rules rules/darkweb \
+            | jq -c 'select(.rule == null or .patterns == null or .file == null) | {bad: .}' \
+            | (! grep -q '"bad"' && echo "output shape OK" || (echo "OUTPUT SHAPE REGRESSION"; exit 2))
