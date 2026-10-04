@@ -326,7 +326,8 @@ fn findings_are_emitted_in_severity_order() {
     let mut sorted = ranks.clone();
     sorted.sort_by(|a, b| b.cmp(a));
     assert_eq!(
-        ranks, sorted,
+        ranks,
+        sorted,
         "findings must be emitted worst-first: {:?}",
         parsed
             .iter()
