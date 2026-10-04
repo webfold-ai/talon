@@ -1,0 +1,59 @@
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "27 4 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # `actions` scans the workflow files themselves — sangsec ships
+          # ci/release/scorecard workflows with pinned actions, which is
+          # exactly the surface `actions` checks for (unpinned refs,
+          # script injection via github context).
+          - language: actions
+            build-mode: none
+          - language: rust
+            build-mode: manual
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - if: matrix.language == 'rust'
+        uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # master @ 2026-05
+        with:
+          toolchain: stable
+
+      - if: matrix.language == 'rust'
+        uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2.7.5
+
+      - uses: github/codeql-action/init@cdf488f595d80d6e07e03d4674febd5ab45fa938 # v3.27.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      # CodeQL's autobuild can't pick our feature flags; build the same
+      # default targets CI exercises. The `milter` feature is deliberately
+      # not enabled here — it pulls tokio::net::UnixListener, which does
+      # not exist on every runner image, and none of the code it gates is
+      # reachable from the default build.
+      - if: matrix.language == 'rust'
+        run: cargo build --locked
+
+      - uses: github/codeql-action/analyze@dd903d2e4f5405488e5ef1422510ee31c8b32357 # v3.27.5
+        with:
+          category: "/language:${{ matrix.language }}"
