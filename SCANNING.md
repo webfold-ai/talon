@@ -33,17 +33,27 @@ skipped. Symlinks are never followed (no cycle risk).
 One JSON object per line (JSON Lines) to **stdout**, one per finding:
 
 ```json
-{"file":"steal.sh","rule":"ssh-private-key-exfil","severity":null,"patterns":[".ssh/id_rsa"],"offset":23}
+{"file":"steal.sh","rule":"ssh-private-key-exfil","severity":"critical","patterns":[".ssh/id_rsa"],"offset":23}
+{"file":"paste.md","rule":"Dark-web credential dump post","severity":"high","patterns":["login","pass"],"offset":0}
 ```
 
 - `file` — the scanned file's path.
 - `rule` — the `SecRule` name that fired.
-- `severity` — always `null`. `SecRule` (the library's rule model) has no severity field;
-  this key is honestly `null` rather than a fabricated value. Supply your own severity
-  mapping downstream if your rule corpus needs one.
+- `severity` — the rule's **own declared severity**, lifted from the rule file and reported on
+  one ordered scale: `informational` < `low` < `medium` < `high` < `critical`. Sigma rules
+  contribute their `level:`, Semgrep rules their `severity:` (`INFO` → `low`, `WARNING` →
+  `medium`, `ERROR` → `high`). Rules that declare no severity at all — YARA and ZAP lists,
+  which have no such field — report `null`, and so does a rule whose declared level is outside
+  this vocabulary; in that case each such finding also carries a `severity_note` naming the
+  raw label, and a one-line summary of unmapped labels is written to stderr. An unrecognized
+  level is **never** rounded to a guess.
 - `patterns` — every one of the rule's patterns that actually matched (not just the rule
   name), computed via the library's own public `hit()` function.
 - `offset` — the byte offset of the earliest matched pattern in the file (via `str::find`).
+
+Findings are emitted **worst-first** across the whole scan (ties keep scan order), so the top
+line of stdout is the most severe thing found and `null`-severity findings sort last rather
+than masquerading as `informational`.
 
 A one-line human-readable summary (files scanned/skipped, finding count, rule count) is
 printed to **stderr** after the scan — stdout stays pure JSON Lines for piping into `jq`
@@ -76,7 +86,15 @@ AI-agent-skill / repo-payload attack classes: SSH private-key exfiltration, clou
 credential harvesting, reverse shells, pipe-to-shell droppers, DNS exfiltration,
 obfuscated `exec`/`eval` payloads, prompt-injection markers, and environment-variable
 secret harvesting. See `builtin_rules()` in `src/bin/sangsec-scan.rs` for the exact
-patterns. This is a small floor for zero-setup use, not a claim of full YARA/Sigma/
+patterns and the severity each one declares.
+
+These eight are hand-authored here rather than lifted from a corpus, so they have no upstream
+`level:`/`severity:` key — their `Severity` is an explicit editorial call written in the code
+(a stolen private key or a reverse shell is `critical`; an obfuscation or prompt-injection
+marker is `medium`), stated rather than left `null`. Rules loaded from a real corpus always
+report the corpus's own severity.
+
+This is a small floor for zero-setup use, not a claim of full YARA/Sigma/
 Semgrep corpus coverage — pass `--rules <dir>` with a real rule corpus (e.g. a checkout
 of SigmaHQ/semgrep-rules converted to the semgrep YAML shape, or your own `.yara` files)
 for broader coverage. `--no-builtin` disables the baseline entirely if you want only your
