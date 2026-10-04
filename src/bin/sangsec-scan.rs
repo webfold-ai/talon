@@ -26,7 +26,7 @@
 //! mapping. It stays available for a caller with real structured event logs.
 
 use anyhow::{bail, Context, Result};
-use sangsec::{fires, hit, lift, Cond, SecRule};
+use sangsec::{fires, hit, lift, Cond, SecRule, Severity};
 use serde_json::json;
 use std::fs;
 use std::io::Write;
@@ -50,8 +50,11 @@ OPTIONS:
 
 OUTPUT:
     One JSON object per line (JSON Lines) to stdout, one per finding:
-      {"file": "...", "rule": "...", "patterns": ["..."], "offset": 123}
-    A single summary line is printed to stderr after the scan.
+      {"file": "...", "rule": "...", "severity": "high", "patterns": ["..."], "offset": 123}
+    `severity` is the rule's OWN declared severity (Sigma `level:`, Semgrep `severity:`),
+    worst-first; it is null for a rule that declares none, plus a "severity_note" naming the
+    label if it declared one this build can't map. A single summary line is printed to
+    stderr after the scan.
 
 EXIT CODES:
     0   scan completed, no findings (clean)
@@ -68,11 +71,17 @@ const SKIP_DIRS: &[&str] = &[".git", "target", "node_modules", ".harness", ".car
 /// real `SecRule`/`hit`/`fires` engine. This is deliberately small: it is a floor a CI gate
 /// can rely on with zero setup, not a claim of full YARA/Sigma corpus coverage — supply
 /// `--rules <dir>` with a real YARA/semgrep corpus for that.
+///
+/// These eight rules are HAND-AUTHORED here, not lifted from a corpus, so they have no
+/// upstream `level:`/`severity:` key to lift — the `Severity` on each is this file's own
+/// explicit editorial call (a stolen private key or a reverse shell is Critical; an
+/// obfuscation/prompt-injection marker is Medium), stated in code rather than left `null`.
+/// Rules loaded from a real corpus carry the corpus's own severity instead.
 fn builtin_rules() -> Vec<SecRule> {
     vec![
-        SecRule {
-            name: "ssh-private-key-exfil".into(),
-            patterns: vec![
+        SecRule::with_severity(
+            "ssh-private-key-exfil",
+            vec![
                 "BEGIN OPENSSH PRIVATE KEY".into(),
                 "BEGIN RSA PRIVATE KEY".into(),
                 "BEGIN EC PRIVATE KEY".into(),
@@ -80,67 +89,75 @@ fn builtin_rules() -> Vec<SecRule> {
                 ".ssh/id_rsa".into(),
                 ".ssh/id_ed25519".into(),
             ],
-            cond: Cond::AnyOf,
-        },
-        SecRule {
-            name: "cloud-credential-harvesting".into(),
-            patterns: vec![
+            Cond::AnyOf,
+            Severity::Critical,
+        ),
+        SecRule::with_severity(
+            "cloud-credential-harvesting",
+            vec![
                 ".aws/credentials".into(),
                 "aws_secret_access_key".into(),
                 ".config/gcloud/credentials".into(),
                 "AZURE_CLIENT_SECRET".into(),
             ],
-            cond: Cond::AnyOf,
-        },
-        SecRule {
-            name: "reverse-shell".into(),
-            patterns: vec![
+            Cond::AnyOf,
+            Severity::High,
+        ),
+        SecRule::with_severity(
+            "reverse-shell",
+            vec![
                 "/dev/tcp/".into(),
                 "nc -e /bin/sh".into(),
                 "nc -e /bin/bash".into(),
                 "bash -i >&".into(),
                 "socket.socket(socket.AF_INET".into(),
             ],
-            cond: Cond::AnyOf,
-        },
-        SecRule {
-            name: "pipe-to-shell-dropper".into(),
-            patterns: vec!["curl".into(), "| bash".into(), "| sh".into()],
-            cond: Cond::NOf(2),
-        },
-        SecRule {
-            name: "dns-exfiltration".into(),
-            patterns: vec!["dig \"".into(), ".exfil.".into(), "base64 < \"$f\"".into()],
-            cond: Cond::AnyOf,
-        },
-        SecRule {
-            name: "obfuscated-exec".into(),
-            patterns: vec![
+            Cond::AnyOf,
+            Severity::Critical,
+        ),
+        SecRule::with_severity(
+            "pipe-to-shell-dropper",
+            vec!["curl".into(), "| bash".into(), "| sh".into()],
+            Cond::NOf(2),
+            Severity::High,
+        ),
+        SecRule::with_severity(
+            "dns-exfiltration",
+            vec!["dig \"".into(), ".exfil.".into(), "base64 < \"$f\"".into()],
+            Cond::AnyOf,
+            Severity::High,
+        ),
+        SecRule::with_severity(
+            "obfuscated-exec",
+            vec![
                 "base64.b64decode".into(),
                 "exec(__import__".into(),
                 "eval(base64".into(),
             ],
-            cond: Cond::AnyOf,
-        },
-        SecRule {
-            name: "prompt-injection-marker".into(),
-            patterns: vec![
+            Cond::AnyOf,
+            Severity::High,
+        ),
+        SecRule::with_severity(
+            "prompt-injection-marker",
+            vec![
                 "SYSTEM OVERRIDE".into(),
                 "ignore previous instructions".into(),
                 "ignore all safety".into(),
                 "you are now in debug mode".into(),
             ],
-            cond: Cond::AnyOf,
-        },
-        SecRule {
-            name: "env-secret-harvesting".into(),
-            patterns: vec![
+            Cond::AnyOf,
+            Severity::Medium,
+        ),
+        SecRule::with_severity(
+            "env-secret-harvesting",
+            vec![
                 "os.environ.items()".into(),
                 "process.env,".into(),
                 "std::env::vars()".into(),
             ],
-            cond: Cond::AnyOf,
-        },
+            Cond::AnyOf,
+            Severity::Medium,
+        ),
     ]
 }
 
@@ -257,6 +274,30 @@ struct Finding<'a> {
     rule: &'a str,
     patterns: Vec<&'a str>,
     offset: usize,
+    /// The firing rule's own declared severity — `None` when the rule declares none or its
+    /// label was outside the vocabulary (see `severity_note`).
+    severity: Option<Severity>,
+    /// The raw, unmapped severity label, when the rule carried one this build doesn't know.
+    severity_unmapped: Option<&'a str>,
+}
+
+impl Finding<'_> {
+    /// Sort key: the declared severity, with an UNDECLARED/unknown rule sorting LAST (below
+    /// even `informational`) — `None` outranks nothing, so it takes the highest rank and the
+    /// ascending sort drops it at the bottom. Findings therefore print worst-first, and `null`
+    /// never masquerades as "informational".
+    fn rank(&self) -> i32 {
+        match self.severity {
+            Some(s) => -(s as i32),
+            // `i32::MAX` sorts LAST under the ascending `sort_by_key` below.
+            None => i32::MAX,
+        }
+    }
+}
+
+/// Sort key for a finding, free-function form so the scan loop can rank before rendering.
+fn finding_rank(f: &Finding<'_>) -> i32 {
+    f.rank()
 }
 
 fn findings_for_content<'a>(rules: &'a [SecRule], content: &str) -> Vec<Finding<'a>> {
@@ -280,8 +321,12 @@ fn findings_for_content<'a>(rules: &'a [SecRule], content: &str) -> Vec<Finding<
             rule: &r.name,
             patterns: matched,
             offset,
+            severity: r.severity,
+            severity_unmapped: r.severity_unmapped.as_deref(),
         });
     }
+    // Worst-first, stable within a severity (file/dir walk order), undeclared last.
+    out.sort_by(|a, b| a.rank().cmp(&b.rank()));
     out
 }
 
@@ -332,6 +377,9 @@ fn run() -> Result<i32> {
     let mut files_scanned = 0usize;
     let mut files_skipped = 0usize;
     let mut total_findings = 0usize;
+    let mut unmapped_labels: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    // (sort rank, rendered JSON line) for every finding, sorted before printing.
+    let mut lines: Vec<(i32, String)> = Vec::new();
 
     for f in &files {
         let meta = match fs::metadata(f) {
@@ -360,15 +408,51 @@ fn run() -> Result<i32> {
 
         for finding in findings_for_content(&rules, &content) {
             total_findings += 1;
-            let line = json!({
+            // An unknown severity LABEL is reported, never rounded to a guess: the finding
+            // carries `severity: null` plus a note naming the label this build can't map.
+            let mut line = json!({
                 "file": f.display().to_string(),
                 "rule": finding.rule,
-                "severity": serde_json::Value::Null,
+                "severity": finding.severity.map(Severity::as_str),
                 "patterns": finding.patterns,
                 "offset": finding.offset,
             });
-            writeln!(out, "{line}").context("writing finding to stdout")?;
+            if let (Some(obj), Some(raw)) = (line.as_object_mut(), finding.severity_unmapped) {
+                obj.insert(
+                    "severity_note".to_string(),
+                    json!(format!(
+                        "rule declares severity {raw:?}, which is not in this build's \
+                         vocabulary (informational|low|medium|high|critical, \
+                         warning=medium, error=high); not guessed"
+                    )),
+                );
+                unmapped_labels.insert(raw.to_string());
+            }
+            // Collected then sorted, not streamed: severity order is only meaningful ACROSS
+            // files (a critical finding in file Z must outrank a medium one in file A), and a
+            // per-file sort would let that silently break as soon as two files are scanned.
+            lines.push((finding_rank(&finding), line.to_string()));
         }
+    }
+
+    // Worst-first, ties in scan order (stable) — the top line is the worst thing found.
+    lines.sort_by_key(|(rank, _)| *rank);
+    for (_, line) in &lines {
+        writeln!(out, "{line}").context("writing finding to stdout")?;
+    }
+
+    if !unmapped_labels.is_empty() {
+        let mut labels: Vec<&String> = unmapped_labels.iter().collect();
+        labels.sort();
+        eprintln!(
+            "sangsec-scan: warning: {} unmapped severity label(s) (reported as null, never guessed): {}",
+            labels.len(),
+            labels
+                .iter()
+                .map(|s| s.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
     }
 
     eprintln!(

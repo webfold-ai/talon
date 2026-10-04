@@ -95,11 +95,117 @@ pub enum Cond {
     NOf(usize),
 }
 
+/// A rule's own declared severity, lifted from whichever vocabulary the dialect uses, onto ONE
+/// ordered scale: `Informational < Low < Medium < High < Critical` (derived `Ord`, so
+/// `sort`/`sort_by`/`max` order findings by real severity instead of by rule-name spelling).
+///
+/// Every dialect already carries this field in its rule text — Sigma's `level:`, Semgrep's
+/// `severity:` — and the lifters parsed it and then DROPPED it on the floor, which is why
+/// `sangsec-scan` had to print `"severity": null` for every finding.
+///
+/// Two dialects, two vocabularies, one scale (both are the real, documented label sets of
+/// their tools — Sigma's `informational|low|medium|high|critical`, Semgrep's `INFO|WARNING|
+/// ERROR`):
+///   - Sigma has five levels and names them directly: they map one-to-one.
+///   - Semgrep has three: `INFO` → `Low`, `WARNING` → `Medium`, `ERROR` → `High` (semgrep's
+///     own severity ladder: naming/style advice, suspicious, and "this is a real defect").
+///     These are stated mappings, not measurements, and they are why `Critical` is a rung
+///     Sigma can reach and Semgrep cannot — nothing is invented to fill the top of the scale.
+///
+/// A value outside the vocabulary maps to `None` — NEVER to a guess — and the raw text is
+/// preserved in `SecRule::severity_unmapped` so the caller can report it instead of silently
+/// printing a plausible-looking number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Severity {
+    Informational,
+    Low,
+    Medium,
+    High,
+    Critical,
+}
+
+impl Severity {
+    /// The wire/JSON spelling (`"high"`, `"critical"`, …) — the same words Sigma uses.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Severity::Informational => "informational",
+            Severity::Low => "low",
+            Severity::Medium => "medium",
+            Severity::High => "high",
+            Severity::Critical => "critical",
+        }
+    }
+
+    /// Map a rule's own severity LABEL (Sigma `level:`, Semgrep `severity:`) onto the scale,
+    /// case-insensitively and ignoring surrounding whitespace. `None` for anything outside the
+    /// vocabulary — an unknown label is reported, never guessed.
+    #[must_use]
+    pub fn from_label(label: &str) -> Option<Severity> {
+        match lean_to_lower(label.trim()).as_str() {
+            // Sigma's five levels, verbatim. Only Sigma's exact spellings reach
+            // `Informational` — `info` is Semgrep's word and means something weaker (below).
+            "informational" | "informative" => Some(Severity::Informational),
+            "low" => Some(Severity::Low),
+            "medium" => Some(Severity::Medium),
+            "high" => Some(Severity::High),
+            "critical" => Some(Severity::Critical),
+            // Semgrep's three levels. `INFO` is semgrep's advisory/naming level — the tool
+            // itself ships those for style/convention rules — so it maps to `Low`, one rung
+            // ABOVE the five-level scale's `informational` floor rather than onto it; `WARNING`
+            // is semgrep's "suspicious, probably wrong" → `Medium`; `ERROR` is "this fires on
+            // a real defect" → `High`. Stated mappings, the documented part of the change.
+            "info" => Some(Severity::Low),
+            "warning" => Some(Severity::Medium),
+            "error" => Some(Severity::High),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct SecRule {
     pub name: String,
     pub patterns: Vec<String>,
     pub cond: Cond,
+    /// The rule's OWN declared severity, on the one ordered `Severity` scale — `None` for a
+    /// dialect with no severity field (YARA/ZAP in this crate) or for a rule whose label is
+    /// outside the vocabulary (see `Severity::from_label`). `None` means "this rule did not
+    /// say", never "this rule is harmless".
+    pub severity: Option<Severity>,
+    /// A severity label that was present in the source but is NOT in the vocabulary, kept
+    /// verbatim so an unknown level is REPORTED (the CLI prints it as a `severity_note`) rather
+    /// than silently rounded down to a guess.
+    pub severity_unmapped: Option<String>,
+}
+
+impl SecRule {
+    /// A rule with no declared severity (YARA/ZAP, hand-authored builtins that predate the
+    /// field, or a caller that has none to declare).
+    #[must_use]
+    pub fn new(name: impl Into<String>, patterns: Vec<String>, cond: Cond) -> Self {
+        Self {
+            name: name.into(),
+            patterns,
+            cond,
+            severity: None,
+            severity_unmapped: None,
+        }
+    }
+
+    /// A rule with a declared severity (no unknown label).
+    #[must_use]
+    pub fn with_severity(
+        name: impl Into<String>,
+        patterns: Vec<String>,
+        cond: Cond,
+        severity: Severity,
+    ) -> Self {
+        Self {
+            severity: Some(severity),
+            ..Self::new(name, patterns, cond)
+        }
+    }
 }
 
 /// A pattern matches iff it occurs in the target: substring for a plain literal, or a real regex
@@ -438,6 +544,12 @@ pub fn lift_yara(src: &str) -> Vec<SecRule> {
                 },
                 patterns: yara_string_patterns(strings_block),
                 cond: cond_of(b),
+                // YARA's `meta:` block is free-form text (see this fn's doc comment: it is
+                // quoted documentation, not pattern data); it is NOT lifted here — only Sigma's
+                // and Semgrep's structured severity keys are, so `severity` stays `None` for
+                // YARA rather than being guessed from whatever prose the meta block carries.
+                severity: None,
+                severity_unmapped: None,
             }
         })
         .collect()
@@ -466,6 +578,12 @@ fn field_value(key: &str, src: &str) -> String {
 /// fire on real content at all, regardless of modifier).
 pub fn lift_sigma(src: &str) -> Vec<SecRule> {
     let title = field_value("title:", src);
+    // Sigma's own `level:` key (informational|low|medium|high|critical). `field_value` scans
+    // every line, so a `level:` inside a quoted `description:` block could in principle match
+    // first — accepted, and narrower than it sounds: Sigma's `level:` is top-level and a
+    // description quoting a literal line starting with `level:` is vanishingly rare, while
+    // parsing the YAML here would mean a second, competing parse of the same file.
+    let (severity, severity_unmapped) = severity_from_raw(&field_value("level:", src));
     let mut patterns = quoted_by('\'', src);
     patterns.extend(quoted_by('"', src));
     let patterns = patterns
@@ -480,7 +598,23 @@ pub fn lift_sigma(src: &str) -> Vec<SecRule> {
         },
         patterns,
         cond: cond_of(src),
+        severity,
+        severity_unmapped,
     }]
+}
+
+/// Split a raw severity LABEL into `(mapped, unmapped_raw)` — the one place both lifters route
+/// through, so "unknown means None AND is reported" is one code path, not two that can drift.
+/// Empty/absent → `(None, None)`: a rule that declares no severity is not an unknown one.
+fn severity_from_raw(raw: &str) -> (Option<Severity>, Option<String>) {
+    let t = raw.trim();
+    if t.is_empty() {
+        return (None, None);
+    }
+    match Severity::from_label(t) {
+        Some(s) => (Some(s), None),
+        None => (None, Some(t.to_string())),
+    }
 }
 
 // ════════════════════════════════════════════════════════════════════
@@ -603,6 +737,8 @@ pub fn drop_common_anchors(rules: Vec<SecRule>, max_fraction: f64) -> Vec<SecRul
                 name,
                 patterns,
                 cond,
+                severity,
+                severity_unmapped,
             } = r;
             let patterns: Vec<String> = patterns
                 .into_iter()
@@ -615,6 +751,8 @@ pub fn drop_common_anchors(rules: Vec<SecRule>, max_fraction: f64) -> Vec<SecRul
                     name,
                     patterns,
                     cond,
+                    severity,
+                    severity_unmapped,
                 })
             }
         })
@@ -757,11 +895,17 @@ fn collect_rules(term: &SyntaxTerm, schema: &RuleSchema, out: &mut Vec<SecRule>)
             } else {
                 Cond::AllOf
             };
+            // The rule's own `severity:` (top-level or under `metadata:`) — read STRUCTURALLY,
+            // off the same object the name/patterns came from, so it can only come from this
+            // rule and never from a neighbouring one in the same file.
+            let (severity, severity_unmapped) = severity_of_syntax_rule(term);
             if !patterns.is_empty() {
                 out.push(SecRule {
                     name: name.to_string(),
                     patterns,
                     cond,
+                    severity,
+                    severity_unmapped,
                 });
             }
             return; // don't also recurse into an already-extracted rule's own fields
@@ -842,6 +986,9 @@ pub fn lift_zap_xml(name: &str, src: &str) -> SecRule {
         name: name.to_string(),
         patterns,
         cond: Cond::AnyOf,
+        // A ZAP signature list carries no severity field at all.
+        severity: None,
+        severity_unmapped: None,
     }
 }
 
@@ -858,7 +1005,45 @@ pub fn lift_zap_txt(name: &str, src: &str) -> SecRule {
         name: name.to_string(),
         patterns,
         cond: Cond::AnyOf,
+        // A ZAP signature list carries no severity field at all.
+        severity: None,
+        severity_unmapped: None,
     }
+}
+
+/// A structural rule's OWN declared severity, read off the rule object's `severity:` key —
+/// semgrep's real top-level spelling (`severity: ERROR`, the shape the shipped rule pack in
+/// `rules/darkweb/semgrep/` uses) or a `severity:` nested inside its `metadata:` mapping (the
+/// other spelling seen in the wild) — or Sigma's own top-level `level:` key, the same field
+/// under Sigma's name. The latter matters because Sigma rule files are YAML too and this walk
+/// is deliberately format-agnostic: a `.yml` Sigma file loaded through the semgrep dialect (which
+/// is exactly how `sangsec-scan --rules rules/darkweb/sigma` loads it — the extension, not the
+/// content, picks the dialect) still reports its real `level:` instead of going blind. An
+/// unknown value yields `None` plus the raw label, which the CLI reports — never guessed (see
+/// `Severity::from_label`).
+fn severity_of_syntax_rule(term: &SyntaxTerm) -> (Option<Severity>, Option<String>) {
+    fn find<'a>(term: &'a SyntaxTerm, key: &str) -> Option<&'a str> {
+        if let SyntaxTerm::Bu(fields) = term {
+            if let Some(s) = fields
+                .iter()
+                .find(|(k, _)| k == key)
+                .and_then(|(_, v)| term_as_str(v))
+            {
+                return Some(s);
+            }
+            if let Some(s) = fields
+                .iter()
+                .find(|(k, _)| k == "metadata")
+                .and_then(|(_, v)| find(v, key))
+            {
+                return Some(s);
+            }
+        }
+        None
+    }
+    find(term, "severity")
+        .or_else(|| find(term, "level"))
+        .map_or((None, None), severity_from_raw)
 }
 
 /// The lift dispatcher — the only per-dialect code is one parser into the one form.
@@ -1685,10 +1870,6 @@ pub fn parse_lint_rules(src: &str) -> LintRules {
     r
 }
 
-fn is_ident_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_'
-}
-
 fn ident_tokens(data: &[u8], ls: usize, e: usize) -> Vec<String> {
     let mut out = Vec::new();
     let mut i = ls;
@@ -2171,19 +2352,11 @@ mod tests {
         assert!(!hit("clean code", "eval("));
         assert!(!hit("anything", ""));
 
-        let any_rule = SecRule {
-            name: "r".into(),
-            patterns: vec!["xylo".into(), "zzz".into()],
-            cond: Cond::AnyOf,
-        };
+        let any_rule = SecRule::new("r", vec!["xylo".into(), "zzz".into()], Cond::AnyOf);
         assert!(fires(&any_rule, "contains xylo"));
         assert!(!fires(&any_rule, "clean text with neither pattern"));
 
-        let all_rule = SecRule {
-            name: "r".into(),
-            patterns: vec!["xylo".into(), "zzz".into()],
-            cond: Cond::AllOf,
-        };
+        let all_rule = SecRule::new("r", vec!["xylo".into(), "zzz".into()], Cond::AllOf);
         assert!(fires(&all_rule, "has xylo and zzz"));
         assert!(!fires(&all_rule, "has only xylo"));
     }
@@ -2456,6 +2629,136 @@ mod tests {
         assert!(rules[0].patterns.iter().any(|p| p.contains("eval")));
         assert_eq!(rules[1].name, "dangerous-exec");
         assert!(rules[1].patterns.iter().any(|p| p.contains("subprocess")));
+    }
+
+    // ── SEVERITY: the rule's OWN declared severity, lifted instead of dropped ──
+
+    /// The regression these pin: `lift_sigma`/`lift_semgrep` PARSED `level:`/`severity:` all
+    /// along and then dropped it, so every emitted finding carried `severity: null` (which is
+    /// exactly what SCANNING.md documented, honestly). Each assertion below reads the field off
+    /// a REAL rule from this repo's own shipped pack (`tests/fixtures/` and
+    /// `rules/darkweb/`), not a hand-shaped toy string.
+    ///
+    /// CHECKED BY MUTATION, not by inspection: re-introducing the drop (hard-coding
+    /// `severity: None, severity_unmapped: None` at the `SecRule { .. }` literals in
+    /// `lift_sigma` and `collect_rules`) makes `sigma_level_high_lifts_to_high`,
+    /// `semgrep_severity_error_lifts_to_high` and `unknown_level_is_none_and_reported` FAIL
+    /// with a concrete left/right diff — verified on this branch, then reverted.
+    #[test]
+    fn sigma_level_high_lifts_to_high() {
+        let src = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/proc_creation_win_wmic_recon_volume.yml"
+        ))
+        .unwrap();
+        let rules = lift_sigma(&src);
+        assert_eq!(rules.len(), 1);
+        assert_eq!(rules[0].severity, Some(Severity::Medium));
+        assert_eq!(rules[0].severity_unmapped, None);
+
+        let src = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/rules/darkweb/sigma/darkweb-credential-dump.yml"
+        ))
+        .unwrap();
+        let rules = lift_sigma(&src);
+        assert_eq!(
+            rules[0].severity,
+            Some(Severity::High),
+            "the shipped `level: high` rule must lift as High"
+        );
+        assert_eq!(rules[0].severity_unmapped, None);
+    }
+
+    /// Semgrep's real three-value vocabulary maps onto the one ordered scale: ERROR → High,
+    /// WARNING → Medium, INFO → Low (stated mapping, see `Severity::from_label`). The `ERROR`
+    /// case is the shipped `rules/darkweb/semgrep/darkweb-pii-redact.yml` pack, not a toy.
+    #[test]
+    fn semgrep_severity_error_lifts_to_high() {
+        let src = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/rules/darkweb/semgrep/darkweb-pii-redact.yml"
+        ))
+        .unwrap();
+        let rules = lift_semgrep(&src);
+        assert!(!rules.is_empty(), "the shipped pack must lift");
+        for r in &rules {
+            assert_eq!(
+                r.severity,
+                Some(Severity::High),
+                "rule {} declares `severity: ERROR` and must lift as High",
+                r.name
+            );
+            assert_eq!(r.severity_unmapped, None);
+        }
+
+        // The other two labels, and the `metadata:`-nested spelling, go through the same path.
+        let src = "rules:\n- id: a\n  severity: WARNING\n  pattern: subprocess.call(...)\n";
+        assert_eq!(lift_semgrep(src)[0].severity, Some(Severity::Medium));
+        let src = "rules:\n- id: a\n  severity: INFO\n  pattern: subprocess.call(...)\n";
+        assert_eq!(lift_semgrep(src)[0].severity, Some(Severity::Low));
+        let src = "rules:\n- id: a\n  pattern: subprocess.call(...)\n  metadata:\n    severity: ERROR\n";
+        assert_eq!(lift_semgrep(src)[0].severity, Some(Severity::High));
+    }
+
+    /// An unknown level is `None` AND is REPORTED (raw label preserved) — never rounded to a
+    /// guess, and never silently dropped so the caller cannot tell "no severity" from
+    /// "unrecognized severity".
+    #[test]
+    fn unknown_level_is_none_and_reported() {
+        let sigma = "title: T\nlevel: sev-zero\ndescription: 'x'\n";
+        let rules = lift_sigma(sigma);
+        assert_eq!(rules[0].severity, None);
+        assert_eq!(
+            rules[0].severity_unmapped.as_deref(),
+            Some("sev-zero"),
+            "the unrecognized label must be preserved verbatim for reporting"
+        );
+
+        let semgrep = "rules:\n- id: a\n  severity: BLOCKER\n  pattern: subprocess.call(...)\n";
+        let rules = lift_semgrep(semgrep);
+        assert_eq!(rules[0].severity, None);
+        assert_eq!(rules[0].severity_unmapped.as_deref(), Some("BLOCKER"));
+
+        // A rule that declares NO severity is not an unknown one: nothing to report.
+        let sigma = "title: T\ndescription: 'no level here'\n";
+        let rules = lift_sigma(sigma);
+        assert_eq!(rules[0].severity, None);
+        assert_eq!(rules[0].severity_unmapped, None);
+
+        // YARA has no structured severity key — `None`, and never guessed from meta prose.
+        let yara = "rule r {\n  meta:\n    severity = \"high\"\n  strings:\n    $a = \"abc\"\n  condition:\n    $a\n}\n";
+        assert_eq!(lift_yara(yara)[0].severity, None);
+    }
+
+    /// One ordered scale: `Severity`'s derived `Ord` is the severity ORDER, so findings sort by
+    /// real severity (and `Severity` is directly comparable) rather than by label spelling.
+    #[test]
+    fn severities_are_totally_ordered_and_labels_round_trip() {
+        let mut all = vec![
+            Severity::Critical,
+            Severity::Informational,
+            Severity::High,
+            Severity::Low,
+            Severity::Medium,
+        ];
+        all.sort();
+        assert_eq!(
+            all,
+            vec![
+                Severity::Informational,
+                Severity::Low,
+                Severity::Medium,
+                Severity::High,
+                Severity::Critical,
+            ]
+        );
+        for s in all {
+            assert_eq!(Severity::from_label(s.as_str()), Some(s));
+        }
+        assert_eq!(Severity::from_label("  HIGH "), Some(Severity::High));
+        assert_eq!(Severity::from_label("nonsense"), None);
+        assert_eq!(Severity::from_label(""), None);
     }
 
     /// Measured against real corpora (`~/projects/subsume_lint/semgrep-rules/python`, ~1372
