@@ -24,7 +24,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # master
       - uses: Swatinem/rust-cache@82a92a6e8fbeee089604da2575dc567ae9ddeaab # v2.7.5
       - name: Install caretakers-bump
-        run: cargo install --locked --git https://github.com/Ptyktos/caretakers caretakers-bump
+        # The org repo is Ptyktos/caretaker (singular). The old
+        # Ptyktos/caretakers path 404s, so this install always failed.
+        run: cargo install --locked --git https://github.com/Ptyktos/caretaker caretakers-bump
       - name: Run caretakers-bump plan
         run: caretakers-bump plan --json --range HEAD > /tmp/plan.json
       - name: Show plan
