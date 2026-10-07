@@ -1685,10 +1685,6 @@ pub fn parse_lint_rules(src: &str) -> LintRules {
     r
 }
 
-fn is_ident_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_'
-}
-
 fn ident_tokens(data: &[u8], ls: usize, e: usize) -> Vec<String> {
     let mut out = Vec::new();
     let mut i = ls;
