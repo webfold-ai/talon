@@ -68,3 +68,80 @@ jobs:
             --rules rules/darkweb \
             | jq -c 'select(.rule == null or .patterns == null or .file == null) | {bad: .}' \
             | (! grep -q '"bad"' && echo "output shape OK" || (echo "OUTPUT SHAPE REGRESSION"; exit 2))
+
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
+
+  clippy:
+    name: clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      # No `-D warnings`: sangsec carries ~38 pre-existing clippy errors (17 lib +
+      # 21 lib-test) that predate these jobs — identical `if` blocks, complex types,
+      # unused imports, dead code in agentsec.rs. Run `cargo clippy -- -D warnings` to
+      # see the list; promote once it is cleared.
+      - run: cargo clippy --all-targets
+
+  clones:
+    name: clone detection (self-check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build scanner
+        run: cargo build --release --bin sangsec-scan
+
+      # The clone pass must run and must find something, otherwise it is silently dead.
+      - name: clone pass runs and reports clones
+        run: |
+          set -euo pipefail
+          ./target/release/sangsec-scan --clones src 2>&1 >/dev/null
+          n=$(./target/release/sangsec-scan --clones src 2>/dev/null | grep -c '"file_a"' || true)
+          echo "clones found: $n"
+          if [ "$n" -eq 0 ]; then
+            echo "::error::clone pass reported 0 clones on its own src/ — it is not working"
+            exit 1
+          fi
+
+      # The window must actually gate. A detector whose count does not fall as
+      # min_tokens rises is not filtering on the window at all; this is the assertion
+      # that catches that, and it is why the zero-count case above is checked first
+      # (all-zero counts are trivially "monotone").
+      - name: clone count is monotone in min_tokens
+        run: |
+          set -euo pipefail
+          prev=""
+          for mt in 25 50 100 200; do
+            n=$(./target/release/sangsec-scan --clones --clone-min-tokens "$mt" src 2>/dev/null | grep -c '"file_a"' || true)
+            echo "min_tokens=$mt -> $n clones"
+            if [ -n "$prev" ] && [ "$n" -gt "$prev" ]; then
+              echo "::error::clone count rose from $prev to $n as min_tokens grew to $mt"
+              exit 1
+            fi
+            prev=$n
+          done
+
+      # Type-2 normalization must be reachable: `renamed` is only produced when
+      # identifiers are hashed as $id, so its absence means the flag is dead.
+      - name: identifier normalization yields renamed clones
+        run: |
+          set -euo pipefail
+          n=$(./target/release/sangsec-scan --clones --clone-ignore-identifiers src 2>/dev/null | grep -c '"renamed"' || true)
+          echo "renamed clones: $n"
+          if [ "$n" -eq 0 ]; then
+            echo "::error::--clone-ignore-identifiers produced no renamed clones"
+            exit 1
+          fi

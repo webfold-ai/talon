@@ -1036,14 +1036,18 @@ impl QuarantineDb {
         let mut rows: Table<i64, QuarantineRow> = Table::new();
         let mut next_id: i64 = 1;
         if let Ok(bytes) = std::fs::read(path) {
-            let all: Vec<QuarantineRow> = serde_json::from_slice(&bytes)
-                .context("decoding quarantine store")?;
+            let all: Vec<QuarantineRow> =
+                serde_json::from_slice(&bytes).context("decoding quarantine store")?;
             for row in all {
                 next_id = next_id.max(row.id + 1);
                 rows.put(row.id, row);
             }
         }
-        Ok(Self { rows, next_id, path: path.to_path_buf() })
+        Ok(Self {
+            rows,
+            next_id,
+            path: path.to_path_buf(),
+        })
     }
 
     fn persist(&self) -> Result<()> {
@@ -1167,7 +1171,9 @@ async fn handle_admin_conn(mut stream: TcpStream, db: SharedQuarantineDb) -> Res
                 let body = serde_json::to_string(&rows).unwrap_or_else(|_| "[]".to_string());
                 write_json(&mut stream, "200 OK", &body).await?;
             }
-            Err(e) => write_plain(&mut stream, "500 Internal Server Error", &format!("{e:?}")).await?,
+            Err(e) => {
+                write_plain(&mut stream, "500 Internal Server Error", &format!("{e:?}")).await?
+            }
         },
         ("POST", p) if p.starts_with("/quarantine/") && p.ends_with("/release") => {
             let id: Option<i64> = p
@@ -1175,10 +1181,22 @@ async fn handle_admin_conn(mut stream: TcpStream, db: SharedQuarantineDb) -> Res
                 .trim_end_matches("/release")
                 .parse()
                 .ok();
-            match match id { Some(id) => release_quarantine(&db, id).await.ok(), None => None } {
+            match match id {
+                Some(id) => release_quarantine(&db, id).await.ok(),
+                None => None,
+            } {
                 Some(true) => write_plain(&mut stream, "200 OK", "released").await?,
-                Some(false) => write_plain(&mut stream, "404 Not Found", "no unreleased row with that id").await?,
-                None => write_plain(&mut stream, "500 Internal Server Error", "release failed").await?,
+                Some(false) => {
+                    write_plain(
+                        &mut stream,
+                        "404 Not Found",
+                        "no unreleased row with that id",
+                    )
+                    .await?
+                }
+                None => {
+                    write_plain(&mut stream, "500 Internal Server Error", "release failed").await?
+                }
             }
         }
         _ => write_plain(&mut stream, "404 Not Found", "no such route").await?,
@@ -1192,7 +1210,10 @@ async fn write_plain(stream: &mut TcpStream, status: &str, body: &str) -> Result
         "HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
-    stream.write_all(resp.as_bytes()).await.context("writing admin response")?;
+    stream
+        .write_all(resp.as_bytes())
+        .await
+        .context("writing admin response")?;
     Ok(())
 }
 
@@ -1202,7 +1223,10 @@ async fn write_json(stream: &mut TcpStream, status: &str, body: &str) -> Result<
         "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
-    stream.write_all(resp.as_bytes()).await.context("writing admin response")?;
+    stream
+        .write_all(resp.as_bytes())
+        .await
+        .context("writing admin response")?;
     Ok(())
 }
 

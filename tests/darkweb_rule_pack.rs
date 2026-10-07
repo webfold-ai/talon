@@ -34,29 +34,74 @@ struct Expected {
 
 const EXPECTED: &[Expected] = &[
     // crypto
-    Expected { file: "iocs-crypto.yar",    rule_name: "crypto_btc_bech32_address",  must_have_pattern: r"\b[0-9a-z]{25,42}\b" },
-    Expected { file: "iocs-crypto.yar",    rule_name: "crypto_xmr_monero_address",   must_have_pattern: r"4[0-9AB][1-9A-HJ-NP-Za-km-z]{93}" },
-    Expected { file: "iocs-crypto.yar",    rule_name: "crypto_eth_address",         must_have_pattern: r"0x[0-9a-fA-F]{40}\b" },
+    Expected {
+        file: "iocs-crypto.yar",
+        rule_name: "crypto_btc_bech32_address",
+        must_have_pattern: r"\b[0-9a-z]{25,42}\b",
+    },
+    Expected {
+        file: "iocs-crypto.yar",
+        rule_name: "crypto_xmr_monero_address",
+        must_have_pattern: r"4[0-9AB][1-9A-HJ-NP-Za-km-z]{93}",
+    },
+    Expected {
+        file: "iocs-crypto.yar",
+        rule_name: "crypto_eth_address",
+        must_have_pattern: r"0x[0-9a-fA-F]{40}\b",
+    },
     // onion
-    Expected { file: "iocs-onion.yar",     rule_name: "onion_v3_address",           must_have_pattern: r"[0-9a-z2-7]{56}\.onion\b" },
-    Expected { file: "iocs-onion.yar",     rule_name: "onion_v2_address_legacy",    must_have_pattern: r"[0-9a-z]{16}\.onion\b" },
+    Expected {
+        file: "iocs-onion.yar",
+        rule_name: "onion_v3_address",
+        must_have_pattern: r"[0-9a-z2-7]{56}\.onion\b",
+    },
+    Expected {
+        file: "iocs-onion.yar",
+        rule_name: "onion_v2_address_legacy",
+        must_have_pattern: r"[0-9a-z]{16}\.onion\b",
+    },
     // email
-    Expected { file: "iocs-email.yar",     rule_name: "email_disposable_provider",  must_have_pattern: r"@guerrillamail\b" },
-    Expected { file: "iocs-email.yar",     rule_name: "email_with_credential_hint", must_have_pattern: r"pass(word)?\s*[:=]" },
+    Expected {
+        file: "iocs-email.yar",
+        rule_name: "email_disposable_provider",
+        must_have_pattern: r"@guerrillamail\b",
+    },
+    Expected {
+        file: "iocs-email.yar",
+        rule_name: "email_with_credential_hint",
+        must_have_pattern: r"pass(word)?\s*[:=]",
+    },
     // domain
-    Expected { file: "iocs-domain.yar",    rule_name: "domain_punycode_idn",        must_have_pattern: r"xn--" },
-    Expected { file: "iocs-domain.yar",    rule_name: "domain_high_risk_tld",       must_have_pattern: r"\.(top|xyz|tk|ml|ga|cf|gq|click|download|work|support)\b" },
+    Expected {
+        file: "iocs-domain.yar",
+        rule_name: "domain_punycode_idn",
+        must_have_pattern: r"xn--",
+    },
+    Expected {
+        file: "iocs-domain.yar",
+        rule_name: "domain_high_risk_tld",
+        must_have_pattern: r"\.(top|xyz|tk|ml|ga|cf|gq|click|download|work|support)\b",
+    },
     // hash
-    Expected { file: "iocs-hash.yar",      rule_name: "hash_sha256",                must_have_pattern: r"[0-9a-fA-F]{64}\b" },
+    Expected {
+        file: "iocs-hash.yar",
+        rule_name: "hash_sha256",
+        must_have_pattern: r"[0-9a-fA-F]{64}\b",
+    },
     // tarpit
-    Expected { file: "tarpit-anti-crawl.yar", rule_name: "tarpit_infinite_response_marker", must_have_pattern: r"href=" },
+    Expected {
+        file: "tarpit-anti-crawl.yar",
+        rule_name: "tarpit_infinite_response_marker",
+        must_have_pattern: r"href=",
+    },
 ];
 
 #[test]
 fn every_darkweb_rule_lifts_to_a_named_secrule() {
     for expected in EXPECTED {
         let path = rules_dir().join(expected.file);
-        let src = fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+        let src =
+            fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
         let rules = sangsec::lift_yara(&src);
         let found: Vec<&str> = rules
             .iter()
@@ -98,10 +143,7 @@ fn every_darkweb_rule_preserves_its_regex_pattern() {
         assert!(
             found,
             "{} :: {} — expected pattern containing `{}`, got patterns: {:?}",
-            expected.file,
-            expected.rule_name,
-            needle,
-            rule.patterns,
+            expected.file, expected.rule_name, needle, rule.patterns,
         );
     }
 }

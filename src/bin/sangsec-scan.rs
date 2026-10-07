@@ -46,11 +46,20 @@ OPTIONS:
                           baseline ruleset. May be passed more than once.
     --no-builtin          Skip the built-in baseline ruleset (use only --rules)
     --max-bytes <N>       Skip files larger than N bytes (default 8388608 = 8 MiB)
+    --clones              Also run copy-paste (clone) detection over the same tree and
+                          report one JSON object per duplicated region.
+    --clone-min-tokens <N>  Clone window in tokens (default 50). Implies --clones.
+    --clone-min-lines <N>   Minimum clone line span (default 5). Implies --clones.
+    --clone-ignore-identifiers  Hash every identifier as $id, so copies that differ
+                          only in names are reported as `renamed`. Implies --clones.
     -h, --help            Print this help and exit
 
 OUTPUT:
     One JSON object per line (JSON Lines) to stdout, one per finding:
       {"file": "...", "rule": "...", "patterns": ["..."], "offset": 123}
+    With --clones, one object per duplicated region:
+      {"kind": "exact", "file_a": "...", "line_a": 1, "file_b": "...", "line_b": 1,
+       "tokens": 214, "lines": 18}
     A single summary line is printed to stderr after the scan.
 
 EXIT CODES:
@@ -150,12 +159,20 @@ struct Opts {
     rule_dirs: Vec<PathBuf>,
     use_builtin: bool,
     max_bytes: u64,
+    /// Run the clone-detection pass (Type-1/Type-2 copy-paste) alongside the rule scan.
+    clones: bool,
+    clone_min_tokens: usize,
+    clone_min_lines: usize,
+    /// Hash every identifier as `$id`, so copies that differ only in names match.
+    clone_ignore_identifiers: bool,
 }
 
 fn parse_args() -> Result<Option<Opts>> {
     let mut opts = Opts {
         use_builtin: true,
         max_bytes: 8 * 1024 * 1024,
+        clone_min_tokens: sangsec::clones::DEFAULT_MIN_TOKENS,
+        clone_min_lines: sangsec::clones::DEFAULT_MIN_LINES,
         ..Default::default()
     };
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -172,6 +189,29 @@ fn parse_args() -> Result<Option<Opts>> {
                 opts.rule_dirs.push(PathBuf::from(d));
             }
             "--no-builtin" => opts.use_builtin = false,
+            "--clones" => opts.clones = true,
+            "--clone-min-tokens" => {
+                i += 1;
+                let n = args
+                    .get(i)
+                    .context("--clone-min-tokens requires a number")?;
+                opts.clone_min_tokens = n
+                    .parse()
+                    .context("--clone-min-tokens must be a positive integer")?;
+                opts.clones = true;
+            }
+            "--clone-min-lines" => {
+                i += 1;
+                let n = args.get(i).context("--clone-min-lines requires a number")?;
+                opts.clone_min_lines = n
+                    .parse()
+                    .context("--clone-min-lines must be a positive integer")?;
+                opts.clones = true;
+            }
+            "--clone-ignore-identifiers" => {
+                opts.clone_ignore_identifiers = true;
+                opts.clones = true;
+            }
             "--max-bytes" => {
                 i += 1;
                 let n = args.get(i).context("--max-bytes requires a number")?;
@@ -333,6 +373,37 @@ fn run() -> Result<i32> {
     let mut files_skipped = 0usize;
     let mut total_findings = 0usize;
 
+    // Clone pass first, so its (usually much larger) output leads the stream and a truncating
+    // consumer keeps the duplication findings rather than the rule hits.
+    let mut clone_total = 0usize;
+    let mut files_tokenized = 0usize;
+    if opts.clones {
+        let clone_opts = sangsec::clones::CloneOptions {
+            min_tokens: opts.clone_min_tokens,
+            min_lines: opts.clone_min_lines,
+            max_bytes: opts.max_bytes,
+            ignore_identifiers: opts.clone_ignore_identifiers,
+            ignore_literals: false,
+        };
+        let (found, tokenized, _skipped) = sangsec::clones::clone_pass(target, &clone_opts)
+            .context("running the clone-detection pass")?;
+        clone_total = found.len();
+        files_tokenized = tokenized;
+        for f in &found {
+            total_findings += 1;
+            let line = json!({
+                "kind": f.kind,
+                "file_a": f.file_a,
+                "line_a": f.line_a,
+                "file_b": f.file_b,
+                "line_b": f.line_b,
+                "tokens": f.tokens,
+                "lines": f.lines,
+            });
+            writeln!(out, "{line}").context("writing clone finding to stdout")?;
+        }
+    }
+
     for f in &files {
         let meta = match fs::metadata(f) {
             Ok(m) => m,
@@ -372,8 +443,15 @@ fn run() -> Result<i32> {
     }
 
     eprintln!(
-        "sangsec-scan: {files_scanned} file(s) scanned, {files_skipped} skipped, {total_findings} finding(s), {} rule(s) loaded",
-        rules.len()
+        "sangsec-scan: {files_scanned} file(s) scanned, {files_skipped} skipped, {total_findings} finding(s), {} rule(s) loaded{}",
+        rules.len(),
+        if opts.clones {
+            format!(
+                "; {clone_total} clone(s) over {files_tokenized} tokenized file(s)"
+            )
+        } else {
+            String::new()
+        }
     );
 
     Ok(if total_findings > 0 { 1 } else { 0 })

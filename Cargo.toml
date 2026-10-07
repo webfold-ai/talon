@@ -27,6 +27,18 @@ serde_json = "1"
 hex = "0.4"
 bytes = "1"
 
+# Clone detection (sangsec::clones). jscpd's detector is ALREADY Rust + MIT and already
+# published as a dependency-shaped crate set, so the substrate consumes it rather than
+# re-deriving a rolling-hash window — see planning/sangsec-subsumption/specs/kucherenko-jscpd.md.
+# Pinned exactly: cpd-tokenizer declares `publish = false` upstream despite being on crates.io,
+# so it can vanish from a future release and break `--locked`.
+# Stage 1 only (Type-1/Type-2, rolling Rabin-Karp hash). Type-3 needs an AST node-kind
+# extractor we do not have (codegraph-mcp/ptyktos-tree-sitter's Parser::extract is a stub), and
+# Type-4 embeddings are barred by FACE-2/SEED-2 — both named in the spec's kill list.
+cpd-core = "=0.1.20"
+cpd-finder = "=0.1.20"
+cpd-tokenizer = "=0.1.19"
+
 # The talon mail adapter (absorbed): MILTER protocol + mail parsing + HTTP/smtp
 # surfaces. Optional — indymilter pulls tokio::net::UnixListener unconditionally
 # with no cfg(unix) gate, so any lib consumer (e.g. webfold via bedrock/memoryfold)
@@ -43,6 +55,12 @@ milter = ["dep:tokio", "dep:indymilter", "dep:mail-parser", "dep:smtp-proto"]
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }
+
+# Standalone workspace root. The aim workspace at ../Cargo.toml lists members explicitly,
+# but any crate sitting under that directory tree auto-attaches to it — and sangsec is
+# neither an aim member nor a path dep of one. Without this table cargo refuses to
+# resolve at all ("current package believes it's in a workspace when it's not").
+[workspace]
 
 [[bin]]
 name = "talon"
