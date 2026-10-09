@@ -20,6 +20,17 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    env:
+      # Pinned gitleaks release. Verified against the release's own
+      # checksums asset:
+      #   gh api repos/gitleaks/gitleaks/releases/tags/v8.30.1 \
+      #     --jq '.assets[] | select(.name=="gitleaks_8.30.1_checksums.txt").url'
+      # and that asset contains:
+      #   551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks_8.30.1_linux_x64.tar.gz
+      # which is the sha256 hard-coded in the `echo ... | sha256sum -c` below.
+      # Bump both GITLEAKS_VERSION and GITLEAKS_SHA256 together.
+      GITLEAKS_VERSION: "8.30.1"
+      GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
     steps:
       # Full history: a value added in one commit and removed in a later
       # one stays reachable in branch history, and a shallow/tree-only
@@ -28,4 +39,40 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+      # Upstream, this job used gitleaks/gitleaks-action. That action
+      # requires a GITLEAKS_LICENSE secret for organisation-owned repos
+      # (github.com/gitleaks/gitleaks-action#license), and no such secret
+      # is set here, so the job failed at the action's auth step on
+      # every run. The CLI is free and needs no licence and no third-
+      # party action, so we fetch the pinned release tarball ourselves
+      # and verify its sha256 against the release's checksums asset.
+      - name: Install gitleaks ${{ env.GITLEAKS_VERSION }}
+        run: |
+          set -euo pipefail
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${tarball}"
+          curl --fail --location --silent --show-error --retry 3 \
+            --proto '=https' --tlsv1.2 -o "$tarball" "$url"
+          echo "${GITLEAKS_SHA256}  ${tarball}" | sha256sum -c -
+          tar -xzf "$tarball" gitleaks
+          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
+          rm -f "$tarball"
+          gitleaks version
+
+      # `git` is the correct subcommand for v8.30.1 — upstream deprecated
+      # `detect` in v8.19.0 and the README lists `dir` / `git` / `stdin`
+      # as the three scanning modes. `gitleaks git` with no --log-opts
+      # walks the full history fetched above. --redact keeps matched
+      # secrets out of the log; --exit-code 1 is the default but is set
+      # explicitly so a finding fails the job.
+      - name: Scan full git history
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$(pwd)"
+          gitleaks git \
+            --redact \
+            --exit-code 1 \
+            --verbose \
+            --report-format json \
+            --report-path gitleaks-report.json \
+            .
