@@ -136,3 +136,221 @@ fn missing_path_argument_exits_2() {
     // No args at all prints help (exit 0, matches --help); this documents that behavior.
     assert_eq!(out.status.code(), Some(0));
 }
+
+// ── SEVERITY: the rule's OWN declared severity, end-to-end through the real CLI ──
+//
+// These run the actual binary and parse its stdout JSON Lines — the surface SCANNING.md used
+// to document as `"severity": null` for every single finding. The regression guard is the same
+// shape as the unit tests: `lift_sigma`/`lift_semgrep` used to parse the level and drop it.
+
+/// A Sigma rule with `level: high` and a Semgrep rule with `severity: ERROR` both surface
+/// their OWN declared severity in the finding JSON — `high` in both cases, since `ERROR`
+/// maps to `High`. This runs the REAL shipped pack in `rules/darkweb/` (a Sigma file with
+/// `level: high` and a Semgrep file with `severity: ERROR`), not a toy corpus.
+#[test]
+fn shipped_rule_pack_findings_carry_their_own_declared_severity() {
+    let dir = tempdir("sev-pack");
+    // `bob@example.com: hunter2` trips the shipped Sigma credential-dump rule (`level: high`);
+    // a bare email address trips the shipped Semgrep redact-bypass rule (`severity: ERROR`).
+    write(
+        &dir,
+        "paste.md",
+        // Trips the shipped Sigma credential-dump rule (`level: high`: its anchors are the
+        // username/login/password field words, conjoined) and the shipped Semgrep
+        // redact-bypass rule (`severity: ERROR`, anchor `bbc1` from its `pattern-regex`).
+        "username=admin login=root pass=word\nbbc1qar0s29rn0ghup7lhp25dgwvxj4gz3jlt5fxv8zn9h2vc9z0z0\n",
+    );
+    let pack = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("rules/darkweb");
+
+    let out = Command::new(bin())
+        .arg(&dir)
+        .arg("--no-builtin")
+        .arg("--rules")
+        .arg(&pack)
+        .output()
+        .expect("run sangsec-scan");
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let parsed: Vec<serde_json::Value> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("each line must be valid JSON"))
+        .collect();
+    assert!(!parsed.is_empty(), "expected findings, got none");
+
+    let sigma = parsed
+        .iter()
+        .find(|f| f["rule"] == "Dark-web credential dump post")
+        .unwrap_or_else(|| panic!("shipped Sigma rule did not fire: {parsed:#?}"));
+    assert_eq!(
+        sigma["severity"],
+        serde_json::json!("high"),
+        "a Sigma rule with `level: high` must report high"
+    );
+
+    let semgrep = parsed
+        .iter()
+        .find(|f| f["rule"] == "darkweb-redact-bypass-btc")
+        .unwrap_or_else(|| panic!("shipped Semgrep rule did not fire: {parsed:#?}"));
+    assert_eq!(
+        semgrep["severity"],
+        serde_json::json!("high"),
+        "a Semgrep rule with `severity: ERROR` must report high"
+    );
+    // Two distinct source vocabularies (Sigma `level:`, Semgrep `severity:`) now land on ONE
+    // ordered scale: this pack's findings are ordered worst-first by it.
+    let ranks: Vec<i32> = parsed
+        .iter()
+        .map(|f| match f["severity"].as_str() {
+            Some("critical") => 5,
+            Some("high") => 4,
+            Some("medium") => 3,
+            Some("low") => 2,
+            Some("informational") => 1,
+            _ => 0,
+        })
+        .collect();
+    let mut sorted = ranks.clone();
+    sorted.sort_by(|a, b| b.cmp(a));
+    assert_eq!(ranks, sorted, "pack findings must be worst-first");
+
+    fs::remove_dir_all(&dir).ok();
+}
+
+/// An UNKNOWN level is reported, never guessed: `severity: null` in the JSON plus a note
+/// naming the label this build can't map, on stdout (per-finding) and summarized on stderr.
+#[test]
+fn unknown_level_is_reported_as_null_with_a_note() {
+    let dir = tempdir("sev-unknown");
+    let rules = tempdir("sev-unknown-rules");
+    write(
+        &rules,
+        "weird.yml",
+        "rules:\n  - id: weird-level\n    severity: BLOCKER\n    pattern: subprocess.call(...)\n",
+    );
+    write(&dir, "payload.py", "subprocess.call(['rm', '-rf', '/'])\n");
+
+    let out = Command::new(bin())
+        .arg(&dir)
+        .arg("--no-builtin")
+        .arg("--rules")
+        .arg(&rules)
+        .output()
+        .expect("run sangsec-scan");
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let parsed: Vec<serde_json::Value> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("each line must be valid JSON"))
+        .collect();
+    let f = parsed
+        .iter()
+        .find(|f| f["rule"] == "weird-level")
+        .unwrap_or_else(|| panic!("rule did not fire: {parsed:#?}"));
+    assert_eq!(f["severity"], serde_json::Value::Null, "unknown ⇒ null");
+    let note = f["severity_note"].as_str().expect("a note must be emitted");
+    // The raw label must survive verbatim into the note.
+    assert!(
+        note.contains("BLOCKER"),
+        "the note must name the unmapped label, got: {note}"
+    );
+
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("BLOCKER") && stderr.contains("unmapped severity"),
+        "stderr must report the unmapped label, got: {stderr}"
+    );
+
+    fs::remove_dir_all(&dir).ok();
+    fs::remove_dir_all(&rules).ok();
+}
+
+/// Findings come out worst-first on the real ordered scale (`critical` → `informational` →
+/// undeclared last), so a CI consumer can take the top line as the worst thing found.
+#[test]
+fn findings_are_emitted_in_severity_order() {
+    let dir = tempdir("sev-order");
+    // One file that trips several built-ins at once: a Critical one (private key), a High one
+    // (cloud credential), a Medium one (env harvesting) — plus a rule dir whose rule declares
+    // no severity at all, which must sort LAST rather than masquerade as informational.
+    write(
+        &dir,
+        "leak.py",
+        "cat ~/.ssh/id_rsa\ncat ~/.aws/credentials\nimport os\nos.environ.items()\nsubprocess.call(['x'])\n",
+    );
+    let rules = tempdir("sev-order-rules");
+    write(
+        &rules,
+        "nosev.yml",
+        "rules:\n  - id: undeclared-severity\n    pattern: subprocess.call(...)\n",
+    );
+
+    let out = Command::new(bin())
+        .arg(&dir)
+        .arg("--rules")
+        .arg(&rules)
+        .output()
+        .expect("run sangsec-scan");
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let parsed: Vec<serde_json::Value> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("each line must be valid JSON"))
+        .collect();
+
+    let rank = |v: &serde_json::Value| -> i32 {
+        match v["severity"].as_str() {
+            Some("critical") => 5,
+            Some("high") => 4,
+            Some("medium") => 3,
+            Some("low") => 2,
+            Some("informational") => 1,
+            _ => 0, // undeclared/unknown sorts last
+        }
+    };
+    let ranks: Vec<i32> = parsed.iter().map(rank).collect();
+    let mut sorted = ranks.clone();
+    sorted.sort_by(|a, b| b.cmp(a));
+    assert_eq!(
+        ranks,
+        sorted,
+        "findings must be emitted worst-first: {:?}",
+        parsed
+            .iter()
+            .map(|f| (
+                f["rule"].as_str().unwrap_or_default(),
+                f["severity"].clone()
+            ))
+            .collect::<Vec<_>>()
+    );
+
+    // The specific ordering this scan is there to prove.
+    let first = parsed
+        .iter()
+        .find(|f| f["rule"] == "ssh-private-key-exfil")
+        .unwrap();
+    assert_eq!(first["severity"], serde_json::json!("critical"));
+    let last = parsed.last().unwrap();
+    assert_eq!(
+        last["severity"],
+        serde_json::Value::Null,
+        "an undeclared rule must sort last, got {last}"
+    );
+
+    fs::remove_dir_all(&dir).ok();
+    fs::remove_dir_all(&rules).ok();
+}

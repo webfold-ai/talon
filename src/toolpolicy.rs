@@ -69,8 +69,11 @@ impl ToolRule {
     /// Is `path` under any allowed prefix of `slots`?
     fn path_allowed(slots: &[String], path: &str) -> bool {
         slots.iter().any(|root| {
-            path == root || (path.starts_with(root) && root.ends_with('/'))
-                || path.strip_prefix(root).is_some_and(|rest| rest.starts_with('/'))
+            path == root
+                || (path.starts_with(root) && root.ends_with('/'))
+                || path
+                    .strip_prefix(root)
+                    .is_some_and(|rest| rest.starts_with('/'))
         })
     }
 
@@ -131,11 +134,15 @@ impl ToolPolicy {
     pub fn check(&mut self, tool: &str, argv: &[&str]) -> Decision {
         let Some(rule) = self.tools.get(&tool.to_string()).cloned() else {
             self.deny(tool, "undeclared tool");
-            return Decision::Deny { rule: "undeclared tool" };
+            return Decision::Deny {
+                rule: "undeclared tool",
+            };
         };
         if !rule.argv_allowed(argv) {
             self.deny(tool, "argv outside declared prefixes");
-            return Decision::Deny { rule: "argv outside declared prefixes" };
+            return Decision::Deny {
+                rule: "argv outside declared prefixes",
+            };
         }
         Decision::Allow
     }
@@ -144,13 +151,17 @@ impl ToolPolicy {
     pub fn check_net(&mut self, tool: &str, host: &str) -> Decision {
         let Some(rule) = self.tools.get(&tool.to_string()).cloned() else {
             self.deny(tool, "undeclared tool");
-            return Decision::Deny { rule: "undeclared tool" };
+            return Decision::Deny {
+                rule: "undeclared tool",
+            };
         };
         if rule.net_allowed(host) {
             Decision::Allow
         } else {
             self.deny(tool, "host outside allowlist");
-            Decision::Deny { rule: "host outside allowlist" }
+            Decision::Deny {
+                rule: "host outside allowlist",
+            }
         }
     }
 
@@ -208,17 +219,25 @@ mod tests {
         let mut p = ToolPolicy::new();
         assert_eq!(
             p.check("ssh", &["host", "ls"]),
-            Decision::Deny { rule: "undeclared tool" }
+            Decision::Deny {
+                rule: "undeclared tool"
+            }
         );
     }
 
     #[test]
     fn declared_argv_prefixes_gate() {
         let mut p = gh_readonly_profile();
-        assert_eq!(p.check("gh", &["issue", "list", "--state", "open"]), Decision::Allow);
+        assert_eq!(
+            p.check("gh", &["issue", "list", "--state", "open"]),
+            Decision::Allow
+        );
         assert_eq!(p.check("gh", &["issue", "view", "1"]), Decision::Allow);
         // same binary, undeclared verb
-        assert!(matches!(p.check("gh", &["repo", "delete"]), Decision::Deny { .. }));
+        assert!(matches!(
+            p.check("gh", &["repo", "delete"]),
+            Decision::Deny { .. }
+        ));
         // `gh issue` with nothing after is outside every prefix
         assert!(matches!(p.check("gh", &["issue"]), Decision::Deny { .. }));
     }
