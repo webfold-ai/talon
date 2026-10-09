@@ -1,0 +1,220 @@
+{
+  "SS-WEB-MIXED-001": {
+    "ops": [
+      {
+        "op": "append_body",
+        "text": "<script src=\"http://cdn.legacy.test/lib.js\"></script>"
+      }
+    ],
+    "expect": "<script src=http://cdn.legacy.test/lib.js>",
+    "also": [
+      "SS-WEB-SRI-001"
+    ],
+    "near_miss": [
+      {
+        "name": "https subresource",
+        "ops": [
+          {
+            "op": "append_body",
+            "text": "<script src=\"https://app.example.test/lib.js\"></script>"
+          }
+        ]
+      },
+      {
+        "name": "link rel=stylesheet over https",
+        "ops": [
+          {
+            "op": "append_body",
+            "text": "<link rel=\"stylesheet\" href=\"https://app.example.test/x.css\">"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-MIXED-002": {
+    "ops": [
+      {
+        "op": "append_body",
+        "text": "<img src=\"http://img.legacy.test/photo.png\" alt=\"\">"
+      }
+    ],
+    "expect": "<img src=http://img.legacy.test/photo.png>",
+    "near_miss": [
+      {
+        "name": "https image",
+        "ops": [
+          {
+            "op": "append_body",
+            "text": "<img src=\"https://img.legacy.test/photo.png\" alt=\"\">"
+          }
+        ]
+      },
+      {
+        "name": "plain http hyperlink is navigation, not a subresource",
+        "ops": [
+          {
+            "op": "append_body",
+            "text": "<a href=\"http://example.org/\">link</a>"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-FORM-001": {
+    "ops": [
+      {
+        "op": "append_body",
+        "text": "<form method=\"get\" action=\"http://login.legacy.test/go\"><input name=\"q\"></form>"
+      }
+    ],
+    "expect": "action=http://login.legacy.test/go",
+    "near_miss": [
+      {
+        "name": "https action",
+        "ops": [
+          {
+            "op": "append_body",
+            "text": "<form method=\"get\" action=\"https://login.legacy.test/go\"><input name=\"q\"></form>"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-FORM-002": {
+    "ops": [
+      {
+        "op": "set_url",
+        "url": "http://app.example.test/login"
+      },
+      {
+        "op": "remove_header",
+        "name": "Strict-Transport-Security"
+      },
+      {
+        "op": "append_body",
+        "text": "<form method=\"get\"><input type=\"password\" name=\"pw\"></form>"
+      }
+    ],
+    "expect": "password field(s) on a page served over plain HTTP",
+    "near_miss": [
+      {
+        "name": "same page over HTTPS",
+        "ops": [
+          {
+            "op": "append_body",
+            "text": "<form method=\"get\"><input type=\"password\" name=\"pw\"></form>"
+          }
+        ]
+      },
+      {
+        "name": "localhost development",
+        "ops": [
+          {
+            "op": "set_url",
+            "url": "http://localhost:3000/login"
+          },
+          {
+            "op": "append_body",
+            "text": "<form method=\"get\"><input type=\"password\" name=\"pw\"></form>"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-FORM-003": {
+    "ops": [
+      {
+        "op": "append_body",
+        "text": "<form method=\"post\" action=\"/delete\"><input name=\"id\"><button>Delete</button></form>"
+      }
+    ],
+    "expect": "POST form (action=/delete) has no anti-CSRF token field",
+    "near_miss": [
+      {
+        "name": "token field present",
+        "ops": [
+          {
+            "op": "append_body",
+            "text": "<form method=\"post\" action=\"/delete\"><input type=\"hidden\" name=\"authenticity_token\" value=\"t\"><input name=\"id\"></form>"
+          }
+        ]
+      },
+      {
+        "name": "GET form",
+        "ops": [
+          {
+            "op": "append_body",
+            "text": "<form method=\"get\" action=\"/search\"><input name=\"q\"></form>"
+          }
+        ]
+      },
+      {
+        "name": "page-level csrf meta tag",
+        "ops": [
+          {
+            "op": "append_body",
+            "text": "<meta name=\"csrf-token\" content=\"t\"><form method=\"post\" action=\"/delete\"><input name=\"id\"></form>"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-SRI-001": {
+    "ops": [
+      {
+        "op": "append_body",
+        "text": "<script src=\"https://cdn.thirdparty.test/x.js\"></script>"
+      }
+    ],
+    "expect": "<script src=https://cdn.thirdparty.test/x.js> has no integrity",
+    "near_miss": [
+      {
+        "name": "integrity present",
+        "ops": [
+          {
+            "op": "append_body",
+            "text": "<script src=\"https://cdn.thirdparty.test/x.js\" integrity=\"sha384-abc\" crossorigin=\"anonymous\"></script>"
+          }
+        ]
+      },
+      {
+        "name": "first-party subdomain",
+        "ops": [
+          {
+            "op": "append_body",
+            "text": "<script src=\"https://static.example.test/x.js\"></script>"
+          }
+        ]
+      },
+      {
+        "name": "relative URL",
+        "ops": [
+          {
+            "op": "append_body",
+            "text": "<script src=\"/vendor/x.js\"></script>"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-DISC-004": {
+    "ops": [
+      {
+        "op": "append_body",
+        "text": "<meta name=\"generator\" content=\"WordPress 6.1.1\">"
+      }
+    ],
+    "expect": "WordPress 6.1.1",
+    "near_miss": [
+      {
+        "name": "no version",
+        "ops": [
+          {
+            "op": "append_body",
+            "text": "<meta name=\"generator\" content=\"Hugo\">"
+          }
+        ]
+      }
+    ]
+  }
+}

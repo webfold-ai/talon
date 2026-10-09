@@ -1,0 +1,163 @@
+{
+  "SS-WEB-COOKIE-001": {
+    "ops": [
+      {
+        "op": "add_cookie",
+        "value": "tracker=1; Path=/; HttpOnly; SameSite=Lax"
+      }
+    ],
+    "expect": "`tracker`",
+    "near_miss": [
+      {
+        "name": "with Secure",
+        "ops": [
+          {
+            "op": "add_cookie",
+            "value": "tracker=1; Path=/; Secure; HttpOnly; SameSite=Lax"
+          }
+        ]
+      },
+      {
+        "name": "plain HTTP page cannot carry Secure",
+        "ops": [
+          {
+            "op": "set_url",
+            "url": "http://app.example.test/dashboard"
+          },
+          {
+            "op": "remove_header",
+            "name": "Strict-Transport-Security"
+          },
+          {
+            "op": "add_cookie",
+            "value": "tracker=1; Path=/"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-COOKIE-002": {
+    "ops": [
+      {
+        "op": "add_cookie",
+        "value": "sessionid=abc123; Path=/; Secure; SameSite=Lax"
+      }
+    ],
+    "expect": "`sessionid`",
+    "near_miss": [
+      {
+        "name": "HttpOnly set",
+        "ops": [
+          {
+            "op": "add_cookie",
+            "value": "sessionid=abc123; Path=/; Secure; HttpOnly; SameSite=Lax"
+          }
+        ]
+      },
+      {
+        "name": "not session-like",
+        "ops": [
+          {
+            "op": "add_cookie",
+            "value": "prefs=1; Path=/; Secure; SameSite=Lax"
+          }
+        ]
+      },
+      {
+        "name": "anti-CSRF cookie is script-readable by design",
+        "ops": [
+          {
+            "op": "add_cookie",
+            "value": "XSRF-TOKEN=abc; Path=/; Secure; SameSite=Lax"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-COOKIE-003": {
+    "ops": [
+      {
+        "op": "add_cookie",
+        "value": "sessionid=abc123; Path=/; Secure; HttpOnly"
+      }
+    ],
+    "expect": "`sessionid`",
+    "near_miss": [
+      {
+        "name": "SameSite=Strict",
+        "ops": [
+          {
+            "op": "add_cookie",
+            "value": "sessionid=abc123; Path=/; Secure; HttpOnly; SameSite=Strict"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-COOKIE-004": {
+    "ops": [
+      {
+        "op": "add_cookie",
+        "value": "embed=1; Path=/; SameSite=None"
+      }
+    ],
+    "expect": "SameSite=None without Secure",
+    "also": [
+      "SS-WEB-COOKIE-001"
+    ],
+    "near_miss": [
+      {
+        "name": "with Secure",
+        "ops": [
+          {
+            "op": "add_cookie",
+            "value": "embed=1; Path=/; Secure; SameSite=None"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-COOKIE-005": {
+    "ops": [
+      {
+        "op": "add_cookie",
+        "value": "__Host-a=1; Path=/app; Secure; HttpOnly; SameSite=Lax"
+      }
+    ],
+    "expect": "__Host-",
+    "near_miss": [
+      {
+        "name": "compliant __Host- cookie",
+        "ops": [
+          {
+            "op": "add_cookie",
+            "value": "__Host-a=1; Path=/; Secure; HttpOnly; SameSite=Lax"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-COOKIE-006": {
+    "ops": [
+      {
+        "op": "add_cookie",
+        "value": "__Secure-a=1; Path=/; HttpOnly; SameSite=Lax"
+      }
+    ],
+    "expect": "__Secure-",
+    "also": [
+      "SS-WEB-COOKIE-001"
+    ],
+    "near_miss": [
+      {
+        "name": "with Secure",
+        "ops": [
+          {
+            "op": "add_cookie",
+            "value": "__Secure-a=1; Path=/; Secure; HttpOnly; SameSite=Lax"
+          }
+        ]
+      }
+    ]
+  }
+}

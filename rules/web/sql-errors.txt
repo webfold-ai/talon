@@ -1,0 +1,18 @@
+# sql-errors.txt - database error signatures, one literal per line, lifted with
+# sangsec::lift_zap_txt (ZAP's plain-text pattern-list shape) for SS-WEB-ERR-002.
+You have an error in your SQL syntax
+Warning: mysql_
+Warning: mysqli_
+mysqli_sql_exception
+ORA-00933: SQL command not properly ended
+ORA-01756: quoted string not properly terminated
+Microsoft OLE DB Provider for SQL Server
+Unclosed quotation mark after the character string
+System.Data.SqlClient.SqlException
+PG::SyntaxError
+pg_query(): Query failed
+PostgreSQL query failed
+SQLSTATE[
+SQLite3::SQLException
+Syntax error in string in query expression
+com.mysql.jdbc.exceptions

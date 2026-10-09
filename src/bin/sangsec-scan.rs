@@ -26,16 +26,23 @@
 //! mapping. It stays available for a caller with real structured event logs.
 
 use anyhow::{bail, Context, Result};
+use sangsec::web::adapters::{InputKind, DEFAULT_MAX_BODY_BYTES, DEFAULT_MAX_INPUT_BYTES};
+use sangsec::web::cli::WebCliOptions;
+use sangsec::web::report::Format;
+use sangsec::web::rules::{RuleSet, Severity};
+use sangsec::web::util::Date;
 use sangsec::{fires, hit, lift, Cond, SecRule};
 use serde_json::json;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-const HELP: &str = r#"sangsec-scan — scan a directory for known-malicious byte/text patterns
+const HELP: &str = r#"sangsec-scan — scan a directory for known-malicious byte/text patterns,
+or (with --web) captured web traffic for passive web-security issues
 
 USAGE:
     sangsec-scan <PATH> [OPTIONS]
+    sangsec-scan --web <INPUT>... [OPTIONS]
 
 ARGS:
     <PATH>              File or directory to scan
@@ -48,15 +55,33 @@ OPTIONS:
     --max-bytes <N>       Skip files larger than N bytes (default 8388608 = 8 MiB)
     -h, --help            Print this help and exit
 
+WEB MODE (passive; never sends traffic or exploit payloads):
+    --web                 Scan captured traffic instead of a source tree. Each <INPUT> is a
+                          HAR 1.2 file (.har), a WARC (.warc / .warc.gz, response records),
+                          or a directory of saved HTML responses.
+    --input <KIND>        Force the adapter: har | warc | html-dir (default: detect)
+    --base-url <URL>      html-dir only: URL the directory maps to (enables scheme-based rules)
+    --format <FMT>        jsonl (default) | json | sarif | junit
+    --output <FILE>       Write the report to FILE instead of stdout
+    --baseline <FILE>     JSON suppression file; every entry needs an expiry date
+    --fail-on <SEV>       Lowest severity that fails the run: info|low|medium|high|critical|none
+                          (default low; advisory rules are info and so never fail by default)
+    --today <YYYY-MM-DD>  Override today's date for baseline expiry (reproducible CI)
+    --max-body-bytes <N>  Body bytes kept per record (default 2097152)
+    --max-input-bytes <N> Bytes read per input after decompression (default 1073741824)
+    --list-web-rules      Print the built-in web rule ids and exit
+    --print-web-catalogue Print the generated rule catalogue (Markdown) and exit
+
 OUTPUT:
-    One JSON object per line (JSON Lines) to stdout, one per finding:
+    Default mode: one JSON object per line (JSON Lines) to stdout, one per finding:
       {"file": "...", "rule": "...", "patterns": ["..."], "offset": 123}
+    Web mode: see SCANNING.md ("Web scanning") for the stable finding schema.
     A single summary line is printed to stderr after the scan.
 
 EXIT CODES:
-    0   scan completed, no findings (clean)
-    1   scan completed, findings were reported
-    2   usage or I/O error (bad args, unreadable path, ...)
+    0   scan completed, no (gating) findings (clean)
+    1   scan completed, (gating) findings were reported
+    2   usage or I/O error (bad args, unreadable or corrupt input, ...)
 "#;
 
 /// Directory names never descended into — build/VCS noise, not scan targets.
@@ -144,12 +169,49 @@ fn builtin_rules() -> Vec<SecRule> {
     ]
 }
 
+struct WebFlags {
+    enabled: bool,
+    used_without_web: bool,
+    input: Option<InputKind>,
+    base_url: Option<String>,
+    format: Format,
+    output: Option<PathBuf>,
+    baseline: Option<PathBuf>,
+    fail_on: Option<Severity>,
+    today: Option<Date>,
+    max_body_bytes: usize,
+    max_input_bytes: u64,
+    list_rules: bool,
+    print_catalogue: bool,
+}
+
+impl Default for WebFlags {
+    fn default() -> Self {
+        WebFlags {
+            enabled: false,
+            used_without_web: false,
+            input: None,
+            base_url: None,
+            format: Format::Jsonl,
+            output: None,
+            baseline: None,
+            fail_on: Some(Severity::Low),
+            today: None,
+            max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+            max_input_bytes: DEFAULT_MAX_INPUT_BYTES,
+            list_rules: false,
+            print_catalogue: false,
+        }
+    }
+}
+
 #[derive(Default)]
 struct Opts {
-    path: Option<PathBuf>,
+    paths: Vec<PathBuf>,
     rule_dirs: Vec<PathBuf>,
     use_builtin: bool,
     max_bytes: u64,
+    web: WebFlags,
 }
 
 fn parse_args() -> Result<Option<Opts>> {
@@ -163,31 +225,107 @@ fn parse_args() -> Result<Option<Opts>> {
         return Ok(None);
     }
     let mut i = 0;
+    // Fetch the value following a flag.
+    macro_rules! value {
+        ($flag:expr, $what:expr) => {{
+            i += 1;
+            args.get(i)
+                .with_context(|| format!("{} requires {}", $flag, $what))?
+        }};
+    }
     while i < args.len() {
         match args[i].as_str() {
             "-h" | "--help" => return Ok(None),
             "--rules" => {
-                i += 1;
-                let d = args.get(i).context("--rules requires a DIR argument")?;
+                let d = value!("--rules", "a DIR argument");
                 opts.rule_dirs.push(PathBuf::from(d));
             }
             "--no-builtin" => opts.use_builtin = false,
             "--max-bytes" => {
-                i += 1;
-                let n = args.get(i).context("--max-bytes requires a number")?;
+                let n = value!("--max-bytes", "a number");
                 opts.max_bytes = n
                     .parse()
                     .context("--max-bytes must be a positive integer")?;
             }
-            other if opts.path.is_none() && !other.starts_with('-') => {
-                opts.path = Some(PathBuf::from(other));
+            "--web" => opts.web.enabled = true,
+            "--input" => {
+                let k = value!("--input", "har, warc or html-dir");
+                opts.web.input =
+                    Some(InputKind::parse(k).with_context(|| {
+                        format!("--input must be har, warc or html-dir, got {k}")
+                    })?);
+                opts.web.used_without_web = true;
             }
+            "--base-url" => {
+                opts.web.base_url = Some(value!("--base-url", "a URL").clone());
+                opts.web.used_without_web = true;
+            }
+            "--format" => {
+                let f = value!("--format", "jsonl, json, sarif or junit");
+                opts.web.format = Format::parse(f).with_context(|| {
+                    format!("--format must be jsonl, json, sarif or junit, got {f}")
+                })?;
+                opts.web.used_without_web = true;
+            }
+            "--output" => {
+                opts.web.output = Some(PathBuf::from(value!("--output", "a FILE argument")));
+                opts.web.used_without_web = true;
+            }
+            "--baseline" => {
+                opts.web.baseline = Some(PathBuf::from(value!("--baseline", "a FILE argument")));
+                opts.web.used_without_web = true;
+            }
+            "--fail-on" => {
+                let v = value!("--fail-on", "a severity");
+                opts.web.fail_on = if v == "none" {
+                    None
+                } else {
+                    Some(Severity::parse(v).with_context(|| {
+                        format!("--fail-on must be info|low|medium|high|critical|none, got {v}")
+                    })?)
+                };
+                opts.web.used_without_web = true;
+            }
+            "--today" => {
+                let d = value!("--today", "a YYYY-MM-DD date");
+                opts.web.today = Some(
+                    Date::parse(d)
+                        .with_context(|| format!("--today must be YYYY-MM-DD, got {d}"))?,
+                );
+                opts.web.used_without_web = true;
+            }
+            "--max-body-bytes" => {
+                let n = value!("--max-body-bytes", "a number");
+                opts.web.max_body_bytes = n
+                    .parse()
+                    .context("--max-body-bytes must be a positive integer")?;
+                opts.web.used_without_web = true;
+            }
+            "--max-input-bytes" => {
+                let n = value!("--max-input-bytes", "a number");
+                opts.web.max_input_bytes = n
+                    .parse()
+                    .context("--max-input-bytes must be a positive integer")?;
+                opts.web.used_without_web = true;
+            }
+            "--list-web-rules" => opts.web.list_rules = true,
+            "--print-web-catalogue" => opts.web.print_catalogue = true,
+            other if !other.starts_with('-') => opts.paths.push(PathBuf::from(other)),
             other => bail!("unrecognized argument: {other}"),
         }
         i += 1;
     }
-    if opts.path.is_none() {
+    if opts.web.list_rules || opts.web.print_catalogue {
+        return Ok(Some(opts));
+    }
+    if opts.web.used_without_web && !opts.web.enabled {
+        bail!("--input, --base-url, --format, --output, --baseline, --fail-on, --today and --max-*-bytes (web) options require --web");
+    }
+    if opts.paths.is_empty() {
         bail!("missing required <PATH> argument");
+    }
+    if !opts.web.enabled && opts.paths.len() > 1 {
+        bail!("unrecognized argument: {}", opts.paths[1].display());
     }
     Ok(Some(opts))
 }
@@ -305,7 +443,22 @@ fn run() -> Result<i32> {
         }
     };
 
-    let target = opts.path.as_ref().unwrap();
+    if opts.web.list_rules || opts.web.print_catalogue {
+        let rules = RuleSet::builtin()?;
+        if opts.web.print_catalogue {
+            print!("{}", sangsec::web::catalogue::markdown(&rules));
+        } else {
+            for r in &rules.rules {
+                println!("{}\t{}\t{}", r.id, r.severity.as_str(), r.title);
+            }
+        }
+        return Ok(0);
+    }
+    if opts.web.enabled {
+        return run_web(&opts);
+    }
+
+    let target = &opts.paths[0];
     if !target.exists() {
         bail!("path does not exist: {}", target.display());
     }
@@ -377,4 +530,41 @@ fn run() -> Result<i32> {
     );
 
     Ok(if total_findings > 0 { 1 } else { 0 })
+}
+
+/// `--web`: scan captured traffic with the passive web rule pack.
+fn run_web(opts: &Opts) -> Result<i32> {
+    let mut custom = Vec::new();
+    for d in &opts.rule_dirs {
+        load_rules_from_dir(d, &mut custom)?;
+    }
+    let result = sangsec::web::cli::run(WebCliOptions {
+        inputs: opts.paths.clone(),
+        input_kind: opts.web.input,
+        base_url: opts.web.base_url.clone(),
+        format: opts.web.format,
+        baseline: opts.web.baseline.clone(),
+        today: opts.web.today,
+        fail_on: opts.web.fail_on,
+        limits: sangsec::web::adapters::Limits {
+            max_body_bytes: opts.web.max_body_bytes,
+            max_input_bytes: opts.web.max_input_bytes,
+        },
+        use_builtin: opts.use_builtin,
+        custom_rules: custom,
+    })?;
+    match &opts.web.output {
+        Some(p) => fs::write(p, &result.report)
+            .with_context(|| format!("writing report to {}", p.display()))?,
+        None => {
+            let stdout = std::io::stdout();
+            let mut out = stdout.lock();
+            out.write_all(result.report.as_bytes())
+                .context("writing report to stdout")?;
+        }
+    }
+    for line in &result.diagnostics {
+        eprintln!("{line}");
+    }
+    Ok(result.exit_code)
 }

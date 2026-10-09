@@ -25,6 +25,12 @@ jobs:
       # built-in test fixtures in lib.rs's tests block.
       - name: Run lib tests
         run: cargo test --lib --no-fail-fast
+      # Integration tests: the web rule-pack fixtures (every rule must have a mutation fixture),
+      # the `sangsec-scan --web` end-to-end tests, and the source-tree CLI tests. (The dark-web
+      # rule-pack test target is not listed: three of its tests already fail on main because
+      # the tregex engine has no group support; tracked separately.)
+      - name: Run integration tests
+        run: cargo test --test web_rules --test web_scan_cli --test sangsec_scan_cli --no-fail-fast
       # The CLI binary has its own tests (see SCANNING.md). The CI
       # build is the cheapest way to catch a compile break in the
       # binary after a refactor.
@@ -36,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolbay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Build sangsec-scan
         run: cargo build --release --bin sangsec-scan

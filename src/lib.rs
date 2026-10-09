@@ -29,6 +29,7 @@ pub mod sigma_rule;
 pub mod stix;
 pub mod toolpolicy;
 pub mod wazuh_rule;
+pub mod web;
 
 use anyhow::{Context, Result};
 use hashtrinity::codec::syntax::{Atom, SyntaxTerm};

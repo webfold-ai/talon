@@ -1,0 +1,46 @@
+{
+  "url": "https://app.example.test/dashboard",
+  "status": 200,
+  "request_headers": {
+    "Origin": "https://app.example.test"
+  },
+  "response_headers": [
+    [
+      "Content-Type",
+      "text/html; charset=utf-8"
+    ],
+    [
+      "Content-Security-Policy",
+      "default-src 'self'; script-src 'self' 'nonce-r4nd0m'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'"
+    ],
+    [
+      "Strict-Transport-Security",
+      "max-age=31536000; includeSubDomains"
+    ],
+    [
+      "X-Content-Type-Options",
+      "nosniff"
+    ],
+    [
+      "Referrer-Policy",
+      "strict-origin-when-cross-origin"
+    ],
+    [
+      "Permissions-Policy",
+      "camera=(), microphone=(), geolocation=()"
+    ],
+    [
+      "Server",
+      "nginx"
+    ],
+    [
+      "Set-Cookie",
+      "__Host-sid=VALUE; Path=/; Secure; HttpOnly; SameSite=Lax"
+    ],
+    [
+      "Set-Cookie",
+      "theme=dark; Secure"
+    ]
+  ],
+  "body": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Dashboard</title><link rel=\"stylesheet\" href=\"/app.css\"><script src=\"/app.js\" nonce=\"r4nd0m\"></script></head><body><h1>Dashboard</h1><form method=\"post\" action=\"/save\"><input type=\"hidden\" name=\"csrf_token\" value=\"abc\"><input name=\"q\"><button>Save</button></form><img src=\"/logo.png\" alt=\"logo\"></body></html>"
+}

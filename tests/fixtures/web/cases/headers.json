@@ -1,0 +1,339 @@
+{
+  "SS-WEB-HDR-001": {
+    "ops": [
+      {
+        "op": "remove_header",
+        "name": "Content-Security-Policy"
+      }
+    ],
+    "expect": "Content-Security-Policy header absent",
+    "also": [
+      "SS-WEB-HDR-005"
+    ],
+    "near_miss": [
+      {
+        "name": "CSP delivered by meta tag",
+        "ops": [
+          {
+            "op": "remove_header",
+            "name": "Content-Security-Policy"
+          },
+          {
+            "op": "append_body",
+            "text": "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; frame-ancestors 'none'\">"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-HDR-002": {
+    "ops": [
+      {
+        "op": "set_header",
+        "name": "Content-Security-Policy",
+        "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'"
+      }
+    ],
+    "expect": "script-src 'self' 'unsafe-inline'",
+    "near_miss": [
+      {
+        "name": "nonce neutralises unsafe-inline",
+        "ops": [
+          {
+            "op": "set_header",
+            "name": "Content-Security-Policy",
+            "value": "default-src 'self'; script-src 'self' 'unsafe-inline' 'nonce-abc123'; object-src 'none'; frame-ancestors 'none'"
+          }
+        ]
+      },
+      {
+        "name": "style-src unsafe-inline is not a script issue",
+        "ops": [
+          {
+            "op": "set_header",
+            "name": "Content-Security-Policy",
+            "value": "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-HDR-003": {
+    "ops": [
+      {
+        "op": "set_header",
+        "name": "Content-Security-Policy",
+        "value": "default-src 'self'; script-src 'self' 'unsafe-eval'; object-src 'none'; frame-ancestors 'none'"
+      }
+    ],
+    "expect": "'unsafe-eval'",
+    "near_miss": [
+      {
+        "name": "wasm-unsafe-eval is a different token",
+        "ops": [
+          {
+            "op": "set_header",
+            "name": "Content-Security-Policy",
+            "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; frame-ancestors 'none'"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-HDR-004": {
+    "ops": [
+      {
+        "op": "set_header",
+        "name": "Content-Security-Policy",
+        "value": "default-src 'self'; script-src * ; object-src 'none'; frame-ancestors 'none'"
+      }
+    ],
+    "expect": "script-src *",
+    "near_miss": [
+      {
+        "name": "strict-dynamic ignores scheme sources",
+        "ops": [
+          {
+            "op": "set_header",
+            "name": "Content-Security-Policy",
+            "value": "default-src 'self'; script-src https: 'strict-dynamic' 'nonce-abc'; object-src 'none'; frame-ancestors 'none'"
+          }
+        ]
+      },
+      {
+        "name": "default-src * is overridden by script-src 'self'",
+        "ops": [
+          {
+            "op": "set_header",
+            "name": "Content-Security-Policy",
+            "value": "default-src *; script-src 'self'; object-src 'none'; frame-ancestors 'none'"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-HDR-005": {
+    "ops": [
+      {
+        "op": "set_header",
+        "name": "Content-Security-Policy",
+        "value": "default-src 'self'; script-src 'self' 'nonce-r4nd0m'; object-src 'none'"
+      }
+    ],
+    "expect": "neither X-Frame-Options nor CSP frame-ancestors",
+    "near_miss": [
+      {
+        "name": "X-Frame-Options DENY",
+        "ops": [
+          {
+            "op": "set_header",
+            "name": "Content-Security-Policy",
+            "value": "default-src 'self'; script-src 'self' 'nonce-r4nd0m'; object-src 'none'"
+          },
+          {
+            "op": "add_header",
+            "name": "X-Frame-Options",
+            "value": "DENY"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-HDR-006": {
+    "ops": [
+      {
+        "op": "set_header",
+        "name": "Content-Security-Policy",
+        "value": "default-src 'self'; script-src 'self' 'nonce-r4nd0m'; object-src 'none'"
+      },
+      {
+        "op": "add_header",
+        "name": "X-Frame-Options",
+        "value": "ALLOW-FROM https://partner.test"
+      }
+    ],
+    "expect": "ALLOW-FROM",
+    "near_miss": [
+      {
+        "name": "SAMEORIGIN",
+        "ops": [
+          {
+            "op": "set_header",
+            "name": "Content-Security-Policy",
+            "value": "default-src 'self'; script-src 'self' 'nonce-r4nd0m'; object-src 'none'"
+          },
+          {
+            "op": "add_header",
+            "name": "X-Frame-Options",
+            "value": "SAMEORIGIN"
+          }
+        ]
+      },
+      {
+        "name": "weak XFO backed by frame-ancestors",
+        "ops": [
+          {
+            "op": "add_header",
+            "name": "X-Frame-Options",
+            "value": "ALLOW-FROM https://partner.test"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-HDR-007": {
+    "ops": [
+      {
+        "op": "remove_header",
+        "name": "Strict-Transport-Security"
+      }
+    ],
+    "expect": "Strict-Transport-Security header absent",
+    "near_miss": [
+      {
+        "name": "plain HTTP page is out of scope for HSTS",
+        "ops": [
+          {
+            "op": "remove_header",
+            "name": "Strict-Transport-Security"
+          },
+          {
+            "op": "set_url",
+            "url": "http://app.example.test/dashboard"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-HDR-008": {
+    "ops": [
+      {
+        "op": "set_header",
+        "name": "Strict-Transport-Security",
+        "value": "max-age=300"
+      }
+    ],
+    "expect": "max-age=300",
+    "near_miss": [
+      {
+        "name": "exactly 180 days",
+        "ops": [
+          {
+            "op": "set_header",
+            "name": "Strict-Transport-Security",
+            "value": "max-age=15552000"
+          }
+        ]
+      },
+      {
+        "name": "one year",
+        "ops": [
+          {
+            "op": "set_header",
+            "name": "Strict-Transport-Security",
+            "value": "max-age=31536000; preload"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-HDR-009": {
+    "ops": [
+      {
+        "op": "remove_header",
+        "name": "X-Content-Type-Options"
+      }
+    ],
+    "expect": "X-Content-Type-Options header absent",
+    "near_miss": [
+      {
+        "name": "images are not active content",
+        "ops": [
+          {
+            "op": "remove_header",
+            "name": "X-Content-Type-Options"
+          },
+          {
+            "op": "set_content_type",
+            "value": "image/png"
+          },
+          {
+            "op": "set_body",
+            "text": ""
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-HDR-010": {
+    "ops": [
+      {
+        "op": "remove_header",
+        "name": "Referrer-Policy"
+      }
+    ],
+    "expect": "Referrer-Policy header absent",
+    "near_miss": [
+      {
+        "name": "meta referrer tag",
+        "ops": [
+          {
+            "op": "remove_header",
+            "name": "Referrer-Policy"
+          },
+          {
+            "op": "append_body",
+            "text": "<meta name=\"referrer\" content=\"same-origin\">"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-HDR-011": {
+    "ops": [
+      {
+        "op": "set_header",
+        "name": "Referrer-Policy",
+        "value": "unsafe-url"
+      }
+    ],
+    "expect": "unsafe-url",
+    "near_miss": [
+      {
+        "name": "last token wins",
+        "ops": [
+          {
+            "op": "set_header",
+            "name": "Referrer-Policy",
+            "value": "unsafe-url, no-referrer"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-HDR-012": {
+    "ops": [
+      {
+        "op": "remove_header",
+        "name": "Permissions-Policy"
+      }
+    ],
+    "expect": "Permissions-Policy header absent",
+    "near_miss": [
+      {
+        "name": "legacy Feature-Policy accepted",
+        "ops": [
+          {
+            "op": "remove_header",
+            "name": "Permissions-Policy"
+          },
+          {
+            "op": "add_header",
+            "name": "Feature-Policy",
+            "value": "camera 'none'"
+          }
+        ]
+      }
+    ]
+  }
+}

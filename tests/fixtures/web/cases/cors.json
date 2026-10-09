@@ -1,0 +1,128 @@
+{
+  "SS-WEB-CORS-001": {
+    "ops": [
+      {
+        "op": "add_header",
+        "name": "Access-Control-Allow-Origin",
+        "value": "*"
+      },
+      {
+        "op": "add_header",
+        "name": "Access-Control-Allow-Credentials",
+        "value": "true"
+      }
+    ],
+    "expect": "Access-Control-Allow-Origin: *",
+    "near_miss": [
+      {
+        "name": "wildcard without credentials",
+        "ops": [
+          {
+            "op": "add_header",
+            "name": "Access-Control-Allow-Origin",
+            "value": "*"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-CORS-002": {
+    "ops": [
+      {
+        "op": "set_request_header",
+        "name": "Origin",
+        "value": "https://evil.test"
+      },
+      {
+        "op": "add_header",
+        "name": "Access-Control-Allow-Origin",
+        "value": "https://evil.test"
+      },
+      {
+        "op": "add_header",
+        "name": "Access-Control-Allow-Credentials",
+        "value": "true"
+      }
+    ],
+    "expect": "https://evil.test",
+    "near_miss": [
+      {
+        "name": "reflected without credentials",
+        "ops": [
+          {
+            "op": "set_request_header",
+            "name": "Origin",
+            "value": "https://evil.test"
+          },
+          {
+            "op": "add_header",
+            "name": "Access-Control-Allow-Origin",
+            "value": "https://evil.test"
+          }
+        ]
+      },
+      {
+        "name": "same-origin echo",
+        "ops": [
+          {
+            "op": "add_header",
+            "name": "Access-Control-Allow-Origin",
+            "value": "https://app.example.test"
+          },
+          {
+            "op": "add_header",
+            "name": "Access-Control-Allow-Credentials",
+            "value": "true"
+          }
+        ]
+      },
+      {
+        "name": "fixed allow-listed origin differs from request",
+        "ops": [
+          {
+            "op": "set_request_header",
+            "name": "Origin",
+            "value": "https://evil.test"
+          },
+          {
+            "op": "add_header",
+            "name": "Access-Control-Allow-Origin",
+            "value": "https://partner.example.test"
+          },
+          {
+            "op": "add_header",
+            "name": "Access-Control-Allow-Credentials",
+            "value": "true"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-CORS-003": {
+    "ops": [
+      {
+        "op": "add_header",
+        "name": "Access-Control-Allow-Origin",
+        "value": "null"
+      },
+      {
+        "op": "add_header",
+        "name": "Access-Control-Allow-Credentials",
+        "value": "true"
+      }
+    ],
+    "expect": "Access-Control-Allow-Origin: null",
+    "near_miss": [
+      {
+        "name": "null without credentials",
+        "ops": [
+          {
+            "op": "add_header",
+            "name": "Access-Control-Allow-Origin",
+            "value": "null"
+          }
+        ]
+      }
+    ]
+  }
+}
