@@ -142,13 +142,23 @@ fn indicator_type_for(rule_name: &str) -> &'static str {
         "malicious-activity"
     } else if rule_name.starts_with("email_") || rule_name.starts_with("credential") {
         "malicious-activity"
-    } else if rule_name.starts_with("onion_") || rule_name.starts_with("domain_") || rule_name.starts_with("url_") {
+    } else if rule_name.starts_with("onion_")
+        || rule_name.starts_with("domain_")
+        || rule_name.starts_with("url_")
+    {
         "malicious-activity"
     } else if rule_name.starts_with("hash_") {
         "malicious-activity"
-    } else if rule_name.starts_with("tarpit_") || rule_name.starts_with("honeypot_") || rule_name.starts_with("hidden_") || rule_name.starts_with("crawler_") {
+    } else if rule_name.starts_with("tarpit_")
+        || rule_name.starts_with("honeypot_")
+        || rule_name.starts_with("hidden_")
+        || rule_name.starts_with("crawler_")
+    {
         "anomalous-activity"
-    } else if rule_name.contains("ransomware") || rule_name.contains("dump") || rule_name.contains("pii") {
+    } else if rule_name.contains("ransomware")
+        || rule_name.contains("dump")
+        || rule_name.contains("pii")
+    {
         "malicious-activity"
     } else {
         "malicious-activity"
@@ -212,7 +222,10 @@ mod tests {
 
     #[test]
     fn crypto_pattern_uses_crypto_object_path() {
-        let p = pattern_for("crypto_btc_bech32_address", "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh");
+        let p = pattern_for(
+            "crypto_btc_bech32_address",
+            "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+        );
         assert!(p.contains("crypto-currency-address"));
         assert!(p.contains("bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh"));
     }
@@ -225,13 +238,19 @@ mod tests {
 
     #[test]
     fn onion_pattern_uses_domain_object_path() {
-        let p = pattern_for("onion_v3_address", "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz4.onion");
+        let p = pattern_for(
+            "onion_v3_address",
+            "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz4.onion",
+        );
         assert!(p.contains("domain-name:value"));
     }
 
     #[test]
     fn hash_pattern_lowercases_and_uses_sha256() {
-        let p = pattern_for("hash_sha256", "ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789");
+        let p = pattern_for(
+            "hash_sha256",
+            "ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789",
+        );
         assert!(p.contains("SHA-256"));
         assert!(p.contains("abcdef0123456789"));
     }
@@ -245,17 +264,33 @@ mod tests {
 
     #[test]
     fn empty_findings_yields_identity_only() {
-        let b = findings_to_stix(&[], "bundle--test", "identity--test", "2026-09-29T00:00:00Z");
+        let b = findings_to_stix(
+            &[],
+            "bundle--test",
+            "identity--test",
+            "2026-09-29T00:00:00Z",
+        );
         assert_eq!(b.objects.len(), 1);
     }
 
     #[test]
     fn findings_round_trip_through_serde_json() {
         let findings = vec![
-            ("crypto_btc_bech32_address".into(), "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh".into()),
-            ("onion_v3_address".into(), "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz4.onion".into()),
+            (
+                "crypto_btc_bech32_address".into(),
+                "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh".into(),
+            ),
+            (
+                "onion_v3_address".into(),
+                "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz4.onion".into(),
+            ),
         ];
-        let b = findings_to_stix(&findings, "bundle--test", "identity--test", "2026-09-29T00:00:00Z");
+        let b = findings_to_stix(
+            &findings,
+            "bundle--test",
+            "identity--test",
+            "2026-09-29T00:00:00Z",
+        );
         let s = render_stix_json(&b).unwrap();
         // round-trip
         let _v: serde_json::Value = serde_json::from_str(&s).unwrap();
