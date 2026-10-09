@@ -1,0 +1,37 @@
+WARC/1.0
+WARC-Type: response
+WARC-Target-URI: https://shop.example.test/
+WARC-Date: 2026-10-09T12:00:00.000000Z
+WARC-Record-ID: <urn:uuid:c97d404d-1931-4d65-a6e4-09bc1bb7405f>
+Content-Type: text/html; charset=utf-8
+Webfold-Body-SHA256-B64: E7JJBTuXwnlImqzP69j3UCdR4DRZHplNxZeiHXjmnLM=
+Webfold-Parser-Version: 0.0.0
+Webfold-Backend: NativeFetcher
+Content-Length: 183
+
+<!doctype html><html><head><title>Shop</title><script src="http://cdn.legacy.test/lib.js"></script></head><body><form method="post" action="/buy"><input name="q"></form></body></html>
+WARC/1.0
+WARC-Type: response
+WARC-Target-URI: https://shop.example.test/static/jquery-3.4.1.min.js
+WARC-Date: 2026-10-09T12:00:00.000000Z
+WARC-Record-ID: <urn:uuid:30cde84a-4b7d-4040-8bf3-e7699d273d3e>
+Content-Type: application/javascript
+Webfold-Body-SHA256-B64: IpWN19VSbtVZJFETvOblFZ925ajaXQREmebZsGp+lE8=
+Webfold-Parser-Version: 0.0.0
+Webfold-Backend: NativeFetcher
+Content-Length: 28
+
+/*! jQuery v3.4.1 */var a=1;
+WARC/1.0
+WARC-Type: response
+WARC-Target-URI: https://shop.example.test/missing
+WARC-Date: 2026-10-09T12:00:00.000000Z
+WARC-Record-ID: <urn:uuid:5a42dd24-f0aa-4ddc-a0ba-37bbe5e037a2>
+Content-Type: text/html
+Webfold-Body-SHA256-B64: Au9hVdGnVq7TKiSbo0Msibhj3SuPhhrbdHtNtyGzUes=
+Webfold-Parser-Version: 0.0.0
+Webfold-Backend: NativeFetcher
+Content-Length: 35
+
+<html><body>Not found</body></html>
+

@@ -1,0 +1,77 @@
+{
+  "schema": "sangsec.web.jslibs/1",
+  "note": "A deliberately SMALL curated list of widely deployed front-end libraries with well-known fixed-version thresholds. It is not a vulnerability database: use a real SCA tool (OSV-Scanner, Retire.js, Dependency-Track) for coverage. Thresholds were assembled from public advisories (NVD/GitHub Advisory Database) and should be re-verified before being relied on.",
+  "libraries": [
+    {
+      "id": "jquery",
+      "name": "jQuery",
+      "file_tokens": ["jquery"],
+      "banners": ["jquery v", "jquery javascript library v"],
+      "fixed": ["3.5.0"],
+      "severity": "medium",
+      "advisories": ["CVE-2020-11022", "CVE-2020-11023"],
+      "summary": "XSS through jQuery.htmlPrefilter / HTML containing <option> elements"
+    },
+    {
+      "id": "jquery-ui",
+      "name": "jQuery UI",
+      "file_tokens": ["jquery-ui", "jqueryui"],
+      "banners": ["jquery ui - v"],
+      "fixed": ["1.13.2"],
+      "severity": "medium",
+      "advisories": ["CVE-2022-31160"],
+      "summary": "XSS in the checkboxradio widget (earlier releases also carry dialog/tooltip XSS fixes)"
+    },
+    {
+      "id": "bootstrap",
+      "name": "Bootstrap",
+      "file_tokens": ["bootstrap"],
+      "banners": ["bootstrap v"],
+      "fixed": ["3.4.1", "4.3.1"],
+      "severity": "medium",
+      "advisories": ["CVE-2019-8331"],
+      "summary": "XSS in tooltip/popover data-template attributes"
+    },
+    {
+      "id": "angularjs",
+      "name": "AngularJS (1.x)",
+      "file_tokens": ["angularjs", "angular"],
+      "banners": ["angularjs v"],
+      "all_versions_vulnerable": true,
+      "severity": "medium",
+      "advisories": ["CVE-2022-25869"],
+      "summary": "End-of-life since 2022-01-01; known XSS/ReDoS issues have no upstream fix in any 1.x release"
+    },
+    {
+      "id": "lodash",
+      "name": "Lodash",
+      "file_tokens": ["lodash"],
+      "banners": [],
+      "fixed": ["4.17.21"],
+      "severity": "high",
+      "advisories": ["CVE-2021-23337", "CVE-2020-8203"],
+      "summary": "Command injection via _.template and prototype pollution in earlier 4.x releases"
+    },
+    {
+      "id": "moment",
+      "name": "Moment.js",
+      "file_tokens": ["moment"],
+      "banners": ["//! version : "],
+      "banner_requires": "moment",
+      "fixed": ["2.29.4"],
+      "severity": "medium",
+      "advisories": ["CVE-2022-31129", "CVE-2022-24785"],
+      "summary": "ReDoS in date parsing and path traversal in locale loading"
+    },
+    {
+      "id": "handlebars",
+      "name": "Handlebars",
+      "file_tokens": ["handlebars"],
+      "banners": ["handlebars v"],
+      "fixed": ["4.7.7"],
+      "severity": "high",
+      "advisories": ["CVE-2021-23369"],
+      "summary": "Remote code execution through crafted templates"
+    }
+  ]
+}

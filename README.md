@@ -29,6 +29,13 @@ format, and exit codes.
 cargo run --release --bin sangsec-scan -- ./path/to/scan
 ```
 
+### Web scanning (passive)
+
+`sangsec-scan --web` scans captured traffic (HAR, WARC, saved HTML) with a built-in web rule pack
+(security headers, CORS, cookies, mixed content, secrets, exposure, ...) and writes JSON, SARIF
+2.1.0 or JUnit. It is passive: no requests are sent and no exploitation is attempted. See the
+*Web scanning* section of `SCANNING.md` and the generated catalogue in `docs/WEB-RULES.md`.
+
 ## History
 
 - 2026-09-08: extracted from `twn/RnD/fold` (= `Ptyktos/fold`) into `Ptyktos/biota`

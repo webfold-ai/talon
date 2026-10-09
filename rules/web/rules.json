@@ -1,0 +1,1117 @@
+{
+  "schema": "sangsec.web.rules/1",
+  "rules": [
+    {
+      "id": "SS-WEB-HDR-001",
+      "title": "Content-Security-Policy header missing",
+      "severity": "medium",
+      "category": "headers",
+      "advisory": false,
+      "reference": "https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP",
+      "description": "The HTML response carries no enforced Content-Security-Policy (a policy delivered only as Report-Only, or only through a meta tag that is absent, does not count). Without CSP a single XSS bug has no second line of defence.",
+      "remediation": "Send a Content-Security-Policy header, starting from `default-src 'self'` and tightening script-src with nonces or hashes.",
+      "requires": [
+        "headers",
+        "html",
+        "2xx"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "csp_missing"
+      },
+      "cwe": "CWE-693"
+    },
+    {
+      "id": "SS-WEB-HDR-002",
+      "title": "CSP allows 'unsafe-inline' scripts",
+      "severity": "medium",
+      "category": "headers",
+      "advisory": false,
+      "reference": "https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html",
+      "description": "The effective script directive (script-src, else default-src) contains 'unsafe-inline' and no nonce, hash or 'strict-dynamic' that would make browsers ignore it, so injected inline script runs.",
+      "remediation": "Remove 'unsafe-inline' from script-src; use per-response nonces or hashes (optionally with 'strict-dynamic').",
+      "requires": [
+        "headers",
+        "html",
+        "2xx"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "csp_unsafe_inline"
+      },
+      "cwe": "CWE-693"
+    },
+    {
+      "id": "SS-WEB-HDR-003",
+      "title": "CSP allows 'unsafe-eval'",
+      "severity": "medium",
+      "category": "headers",
+      "advisory": false,
+      "reference": "https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html",
+      "description": "The effective script directive contains 'unsafe-eval', re-enabling eval() and string-to-code sinks that CSP exists to block.",
+      "remediation": "Remove 'unsafe-eval'; refactor code that needs eval, Function() or string timers.",
+      "requires": [
+        "headers",
+        "html",
+        "2xx"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "csp_unsafe_eval"
+      },
+      "cwe": "CWE-693"
+    },
+    {
+      "id": "SS-WEB-HDR-004",
+      "title": "CSP uses wildcard or scheme-wide sources",
+      "severity": "medium",
+      "category": "headers",
+      "advisory": false,
+      "reference": "https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html",
+      "description": "script-src (or default-src when script-src is absent), or object-src, allows `*`, `http:`, `https:` or `data:`, so scripts or plugins can be loaded from anywhere. Policies using 'strict-dynamic' are exempt because browsers ignore host and scheme sources there.",
+      "remediation": "Allow-list exact origins (or use nonces with 'strict-dynamic') and set object-src 'none'.",
+      "requires": [
+        "headers",
+        "html",
+        "2xx"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "csp_wildcard"
+      },
+      "cwe": "CWE-693"
+    },
+    {
+      "id": "SS-WEB-HDR-005",
+      "title": "Clickjacking protection missing",
+      "severity": "medium",
+      "category": "headers",
+      "advisory": false,
+      "reference": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options",
+      "description": "Neither X-Frame-Options nor a header-delivered CSP frame-ancestors directive is present, so any site can frame this page (CSP frame-ancestors in a meta tag is ignored by browsers).",
+      "remediation": "Send `Content-Security-Policy: frame-ancestors 'none'` (or 'self'), optionally with `X-Frame-Options: DENY` for old browsers.",
+      "requires": [
+        "headers",
+        "html",
+        "2xx"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "framing_unprotected"
+      },
+      "cwe": "CWE-1021"
+    },
+    {
+      "id": "SS-WEB-HDR-006",
+      "title": "X-Frame-Options value is not honoured",
+      "severity": "low",
+      "category": "headers",
+      "advisory": false,
+      "reference": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options",
+      "description": "X-Frame-Options is set to something other than DENY or SAMEORIGIN (for example the obsolete ALLOW-FROM), and no CSP frame-ancestors backs it up, so modern browsers ignore it.",
+      "remediation": "Use DENY or SAMEORIGIN, and prefer CSP frame-ancestors.",
+      "requires": [
+        "headers",
+        "html",
+        "2xx"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "xfo_weak"
+      },
+      "cwe": "CWE-1021"
+    },
+    {
+      "id": "SS-WEB-HDR-007",
+      "title": "HSTS header missing",
+      "severity": "medium",
+      "category": "headers",
+      "advisory": false,
+      "reference": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security",
+      "description": "An HTTPS HTML response has no Strict-Transport-Security header, so browsers will still attempt plain HTTP on the next visit and are exposed to SSL stripping.",
+      "remediation": "Send `Strict-Transport-Security: max-age=31536000; includeSubDomains` once all subdomains are HTTPS-only.",
+      "requires": [
+        "headers",
+        "https",
+        "html",
+        "2xx"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "hsts_missing"
+      },
+      "cwe": "CWE-319"
+    },
+    {
+      "id": "SS-WEB-HDR-008",
+      "title": "HSTS max-age too short",
+      "severity": "low",
+      "category": "headers",
+      "advisory": false,
+      "reference": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security",
+      "description": "Strict-Transport-Security is present but max-age is missing, unparsable or below 15552000 seconds (180 days), which limits how long the protection lasts.",
+      "remediation": "Use max-age of at least 31536000 (one year).",
+      "requires": [
+        "headers",
+        "https",
+        "2xx"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "hsts_short",
+        "params": {
+          "min_age": 15552000
+        }
+      },
+      "cwe": "CWE-319"
+    },
+    {
+      "id": "SS-WEB-HDR-009",
+      "title": "X-Content-Type-Options: nosniff missing",
+      "severity": "low",
+      "category": "headers",
+      "advisory": false,
+      "reference": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options",
+      "description": "An HTML, script, stylesheet or JSON response lacks `X-Content-Type-Options: nosniff`, letting browsers MIME-sniff content into an executable type.",
+      "remediation": "Send `X-Content-Type-Options: nosniff` on all responses.",
+      "requires": [
+        "headers",
+        "active_content",
+        "2xx"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "xcto_missing"
+      },
+      "cwe": "CWE-693"
+    },
+    {
+      "id": "SS-WEB-HDR-010",
+      "title": "Referrer-Policy missing",
+      "severity": "low",
+      "category": "headers",
+      "advisory": false,
+      "reference": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Referrer-Policy",
+      "description": "The HTML response sets no Referrer-Policy (header or meta tag), so the browser default applies and full URLs may leak to other origins.",
+      "remediation": "Send `Referrer-Policy: strict-origin-when-cross-origin` (or stricter).",
+      "requires": [
+        "headers",
+        "html",
+        "2xx"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "referrer_policy_missing"
+      },
+      "cwe": "CWE-200"
+    },
+    {
+      "id": "SS-WEB-HDR-011",
+      "title": "Referrer-Policy leaks full URLs",
+      "severity": "low",
+      "category": "headers",
+      "advisory": false,
+      "reference": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Referrer-Policy",
+      "description": "The effective Referrer-Policy is `unsafe-url` or `no-referrer-when-downgrade`, which send the full URL (path and query) to other origins.",
+      "remediation": "Use `strict-origin-when-cross-origin`, `same-origin` or `no-referrer`.",
+      "requires": [
+        "headers"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "referrer_policy_weak"
+      },
+      "cwe": "CWE-200"
+    },
+    {
+      "id": "SS-WEB-HDR-012",
+      "title": "Permissions-Policy missing",
+      "severity": "info",
+      "category": "headers",
+      "advisory": false,
+      "reference": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Permissions-Policy",
+      "description": "The HTML response sends neither Permissions-Policy nor the legacy Feature-Policy, so powerful browser features are not explicitly restricted for this page and its frames.",
+      "remediation": "Send a Permissions-Policy that disables unused features, for example `camera=(), microphone=(), geolocation=()`.",
+      "requires": [
+        "headers",
+        "html",
+        "2xx"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "permissions_policy_missing"
+      },
+      "cwe": "CWE-693"
+    },
+    {
+      "id": "SS-WEB-CORS-001",
+      "title": "CORS: wildcard origin with credentials",
+      "severity": "medium",
+      "category": "cors",
+      "advisory": false,
+      "reference": "https://portswigger.net/web-security/cors",
+      "description": "Access-Control-Allow-Origin is `*` while Access-Control-Allow-Credentials is `true`. Browsers refuse this combination, so it signals a misunderstanding that often gets 'fixed' by reflecting the Origin (see SS-WEB-CORS-002).",
+      "remediation": "Return a specific allowed origin, never `*`, on credentialed endpoints.",
+      "requires": [
+        "headers"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "cors_wildcard_credentials"
+      },
+      "cwe": "CWE-942"
+    },
+    {
+      "id": "SS-WEB-CORS-002",
+      "title": "CORS: cross-origin Origin reflected with credentials",
+      "severity": "high",
+      "category": "cors",
+      "advisory": false,
+      "reference": "https://portswigger.net/web-security/cors",
+      "description": "The captured request carried a cross-origin Origin header, the server echoed that exact origin in Access-Control-Allow-Origin and allowed credentials, which lets that origin read authenticated responses.",
+      "remediation": "Validate Origin against an explicit allow-list before echoing it, and send `Vary: Origin`.",
+      "requires": [
+        "headers"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "cors_reflected_credentials"
+      },
+      "cwe": "CWE-942"
+    },
+    {
+      "id": "SS-WEB-CORS-003",
+      "title": "CORS: null origin allowed with credentials",
+      "severity": "high",
+      "category": "cors",
+      "advisory": false,
+      "reference": "https://portswigger.net/web-security/cors",
+      "description": "Access-Control-Allow-Origin is `null` with credentials allowed. Sandboxed iframes and local files send `Origin: null`, so any attacker page can obtain it.",
+      "remediation": "Never allow the `null` origin on credentialed endpoints.",
+      "requires": [
+        "headers"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "cors_null_credentials"
+      },
+      "cwe": "CWE-942"
+    },
+    {
+      "id": "SS-WEB-COOKIE-001",
+      "title": "Cookie set over HTTPS without Secure",
+      "severity": "low",
+      "category": "cookies",
+      "advisory": false,
+      "reference": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies",
+      "description": "A cookie set on an HTTPS response lacks the Secure attribute, so the browser will also send it over plain HTTP.",
+      "remediation": "Add `Secure` to every cookie set over HTTPS.",
+      "requires": [
+        "cookies",
+        "https"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "cookie_missing_secure"
+      },
+      "cwe": "CWE-614"
+    },
+    {
+      "id": "SS-WEB-COOKIE-002",
+      "title": "Session-like cookie without HttpOnly",
+      "severity": "medium",
+      "category": "cookies",
+      "advisory": false,
+      "reference": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies",
+      "description": "A cookie whose name looks like a session or credential carrier (sess, sid, auth, token, jwt, login, remember, sso; anti-CSRF names excluded) lacks HttpOnly, so any XSS can steal it.",
+      "remediation": "Add `HttpOnly` to session and authentication cookies.",
+      "requires": [
+        "cookies"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "cookie_missing_httponly"
+      },
+      "cwe": "CWE-1004"
+    },
+    {
+      "id": "SS-WEB-COOKIE-003",
+      "title": "Session-like cookie without SameSite",
+      "severity": "low",
+      "category": "cookies",
+      "advisory": false,
+      "reference": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies",
+      "description": "A session-like cookie has no SameSite attribute, so it relies on the browser default and is sent on cross-site subrequests in older browsers.",
+      "remediation": "Set `SameSite=Lax` (or `Strict`) explicitly.",
+      "requires": [
+        "cookies"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "cookie_missing_samesite"
+      },
+      "cwe": "CWE-1275"
+    },
+    {
+      "id": "SS-WEB-COOKIE-004",
+      "title": "SameSite=None without Secure",
+      "severity": "medium",
+      "category": "cookies",
+      "advisory": false,
+      "reference": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies",
+      "description": "A cookie declares SameSite=None but not Secure; current browsers reject such cookies, so the feature that needed cross-site delivery silently breaks.",
+      "remediation": "Add `Secure` to every SameSite=None cookie.",
+      "requires": [
+        "cookies"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "cookie_samesite_none_insecure"
+      },
+      "cwe": "CWE-1275"
+    },
+    {
+      "id": "SS-WEB-COOKIE-005",
+      "title": "__Host- cookie prefix misused",
+      "severity": "medium",
+      "category": "cookies",
+      "advisory": false,
+      "reference": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies",
+      "description": "A cookie named with the __Host- prefix is missing Secure, has a Path other than `/`, or carries a Domain attribute; browsers drop it, so the intended host-locking is not in effect.",
+      "remediation": "A __Host- cookie needs `Secure; Path=/` and no Domain attribute.",
+      "requires": [
+        "cookies"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "cookie_host_prefix"
+      }
+    },
+    {
+      "id": "SS-WEB-COOKIE-006",
+      "title": "__Secure- cookie prefix misused",
+      "severity": "medium",
+      "category": "cookies",
+      "advisory": false,
+      "reference": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies",
+      "description": "A cookie named with the __Secure- prefix is not marked Secure; browsers reject it.",
+      "remediation": "Add `Secure` to every __Secure- cookie.",
+      "requires": [
+        "cookies"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "cookie_secure_prefix"
+      }
+    },
+    {
+      "id": "SS-WEB-MIXED-001",
+      "title": "Active mixed content on an HTTPS page",
+      "severity": "medium",
+      "category": "mixed-content",
+      "advisory": false,
+      "reference": "https://developer.mozilla.org/en-US/docs/Web/Security/Mixed_content",
+      "description": "An HTTPS page references a script, stylesheet, frame, object or embed over plain http://. Browsers block it, breaking the page, or it can be tampered with in transit when upgrading is disabled.",
+      "remediation": "Load every subresource over https:// (or protocol-relative/relative URLs).",
+      "requires": [
+        "https",
+        "html",
+        "body"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "mixed_active"
+      },
+      "cwe": "CWE-311"
+    },
+    {
+      "id": "SS-WEB-MIXED-002",
+      "title": "Passive mixed content on an HTTPS page",
+      "severity": "low",
+      "category": "mixed-content",
+      "advisory": false,
+      "reference": "https://developer.mozilla.org/en-US/docs/Web/Security/Mixed_content",
+      "description": "An HTTPS page references an image, audio, video or icon over plain http://, which can be observed or replaced by a network attacker.",
+      "remediation": "Serve media over https://.",
+      "requires": [
+        "https",
+        "html",
+        "body"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "mixed_passive"
+      },
+      "cwe": "CWE-311"
+    },
+    {
+      "id": "SS-WEB-FORM-001",
+      "title": "Form submits to an insecure http:// action",
+      "severity": "high",
+      "category": "forms",
+      "advisory": false,
+      "reference": "https://developer.mozilla.org/en-US/docs/Web/Security/Mixed_content",
+      "description": "A form on an HTTPS page has an http:// action, so submitted data (possibly credentials) travels unencrypted.",
+      "remediation": "Point the form action at an https:// URL or a relative path.",
+      "requires": [
+        "https",
+        "html",
+        "body"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "form_insecure_action"
+      },
+      "cwe": "CWE-319"
+    },
+    {
+      "id": "SS-WEB-FORM-002",
+      "title": "Password field on a page served over HTTP",
+      "severity": "high",
+      "category": "forms",
+      "advisory": false,
+      "reference": "https://cwe.mitre.org/data/definitions/319.html",
+      "description": "A page served over plain HTTP (not localhost) contains an input of type password, so credentials are typed on a page any network attacker can read or modify.",
+      "remediation": "Serve every page with a password field over HTTPS and redirect HTTP to HTTPS.",
+      "requires": [
+        "http",
+        "html",
+        "body"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "password_over_http"
+      },
+      "cwe": "CWE-319"
+    },
+    {
+      "id": "SS-WEB-FORM-003",
+      "title": "POST form without an anti-CSRF token field (advisory)",
+      "severity": "info",
+      "category": "forms",
+      "advisory": true,
+      "reference": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html",
+      "description": "A form that POSTs has no input whose name suggests an anti-CSRF token (csrf, xsrf, token, nonce, antiforgery) and the page has no csrf-token meta tag. The server may still be protected by SameSite cookies or custom headers, so this is advisory only.",
+      "remediation": "Add a per-session synchroniser token to state-changing forms, or confirm another CSRF defence applies.",
+      "requires": [
+        "html",
+        "body"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "form_csrf_missing"
+      },
+      "cwe": "CWE-352"
+    },
+    {
+      "id": "SS-WEB-SRI-001",
+      "title": "Third-party script or stylesheet without Subresource Integrity",
+      "severity": "low",
+      "category": "supply-chain",
+      "advisory": false,
+      "reference": "https://developer.mozilla.org/en-US/docs/Web/Security/Subresource_Integrity",
+      "description": "A script or stylesheet is loaded from a different site (by registrable-domain heuristic) without an integrity attribute, so a compromise of that host runs attacker code on this page.",
+      "remediation": "Add `integrity=\"sha384-...\"` and `crossorigin=\"anonymous\"`, or self-host the file.",
+      "requires": [
+        "html",
+        "body"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "sri_missing"
+      },
+      "cwe": "CWE-353"
+    },
+    {
+      "id": "SS-WEB-SECRET-001",
+      "title": "AWS access key ID in response",
+      "severity": "high",
+      "category": "secrets",
+      "advisory": false,
+      "reference": "https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html",
+      "description": "A string in the AKIA/ASIA access-key-ID format passed an entropy check (placeholders such as AKIAXXXXXXXXXXXXXXXX and documentation keys containing EXAMPLE are ignored). The ID alone is not a secret but usually travels with one.",
+      "remediation": "Remove the key from client-visible content, rotate it, and use short-lived credentials.",
+      "requires": [
+        "body"
+      ],
+      "check": {
+        "kind": "secrule",
+        "patterns": [
+          "/\\bAKIA[0-9A-Z]{16}\\b/",
+          "/\\bASIA[0-9A-Z]{16}\\b/"
+        ],
+        "cond": "any",
+        "redact": "token",
+        "validator": "entropy",
+        "entropy_min": 3.0,
+        "deny": [
+          "EXAMPLE"
+        ]
+      },
+      "cwe": "CWE-798"
+    },
+    {
+      "id": "SS-WEB-SECRET-002",
+      "title": "AWS secret access key assignment in response",
+      "severity": "critical",
+      "category": "secrets",
+      "advisory": false,
+      "reference": "https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html",
+      "description": "A 40-character high-entropy value is assigned to an aws_secret_access_key-style name. Documentation placeholders containing EXAMPLE are ignored.",
+      "remediation": "Revoke and rotate the key immediately; never ship AWS credentials to the browser.",
+      "requires": [
+        "body"
+      ],
+      "check": {
+        "kind": "secrule",
+        "patterns": [
+          "(?i)/aws_secret_access_key[\"']?\\s*[:=]\\s*[\"']?[A-Za-z0-9/+=]{40}/",
+          "(?i)/aws_secret_key[\"']?\\s*[:=]\\s*[\"']?[A-Za-z0-9/+=]{40}/",
+          "(?i)/secretaccesskey[\"']?\\s*[:=]\\s*[\"']?[A-Za-z0-9/+=]{40}/"
+        ],
+        "cond": "any",
+        "redact": "token",
+        "validator": "entropy",
+        "entropy_min": 4.0,
+        "deny": [
+          "EXAMPLE"
+        ]
+      },
+      "cwe": "CWE-798"
+    },
+    {
+      "id": "SS-WEB-SECRET-003",
+      "title": "Google API key in response",
+      "severity": "medium",
+      "category": "secrets",
+      "advisory": false,
+      "reference": "https://cloud.google.com/docs/authentication/api-keys",
+      "description": "A string in the Google API key format (AIza...) passed an entropy check. Browser keys are often intentionally public, so confirm the key is restricted by referrer and API before treating it as a leak.",
+      "remediation": "Restrict the key to specific referrers and APIs, or move the call server-side.",
+      "requires": [
+        "body"
+      ],
+      "check": {
+        "kind": "secrule",
+        "patterns": [
+          "/\\bAIza[0-9A-Za-z_-]{35}/"
+        ],
+        "cond": "any",
+        "redact": "token",
+        "validator": "entropy",
+        "entropy_min": 3.0
+      },
+      "cwe": "CWE-798"
+    },
+    {
+      "id": "SS-WEB-SECRET-004",
+      "title": "Google Cloud service-account key file in response",
+      "severity": "critical",
+      "category": "secrets",
+      "advisory": false,
+      "reference": "https://cloud.google.com/iam/docs/best-practices-for-managing-service-account-keys",
+      "description": "The response contains both a `\"type\": \"service_account\"` marker and a `\"private_key\"` field, the shape of a downloaded GCP service-account key file.",
+      "remediation": "Delete and rotate the key; use workload identity instead of key files.",
+      "requires": [
+        "body"
+      ],
+      "check": {
+        "kind": "secrule",
+        "patterns": [
+          "/\"type\"\\s*:\\s*\"service_account\"/",
+          "/\"private_key\"\\s*:\\s*\"-----BEGIN/"
+        ],
+        "cond": "all",
+        "redact": "none"
+      },
+      "cwe": "CWE-798"
+    },
+    {
+      "id": "SS-WEB-SECRET-005",
+      "title": "Azure storage account key in response",
+      "severity": "critical",
+      "category": "secrets",
+      "advisory": false,
+      "reference": "https://learn.microsoft.com/en-us/azure/storage/common/storage-account-keys-manage",
+      "description": "A storage connection string contains a base64 AccountKey with high entropy, granting full control of the storage account.",
+      "remediation": "Regenerate the account key and use SAS tokens or managed identity.",
+      "requires": [
+        "body"
+      ],
+      "check": {
+        "kind": "secrule",
+        "patterns": [
+          "/AccountKey=[A-Za-z0-9+/=]{86,88}/"
+        ],
+        "cond": "any",
+        "redact": "token",
+        "validator": "entropy",
+        "entropy_min": 4.0
+      },
+      "cwe": "CWE-798"
+    },
+    {
+      "id": "SS-WEB-SECRET-006",
+      "title": "GitHub token in response",
+      "severity": "critical",
+      "category": "secrets",
+      "advisory": false,
+      "reference": "https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/about-authentication-to-github",
+      "description": "A string in a GitHub token format (ghp_, gho_, ghu_, ghs_, ghr_ or github_pat_) passed an entropy check.",
+      "remediation": "Revoke the token in GitHub settings and issue a narrowly scoped replacement.",
+      "requires": [
+        "body"
+      ],
+      "check": {
+        "kind": "secrule",
+        "patterns": [
+          "/\\bgh[pousr]_[A-Za-z0-9]{36,255}/",
+          "/\\bgithub_pat_[A-Za-z0-9_]{22,255}/"
+        ],
+        "cond": "any",
+        "redact": "token",
+        "validator": "entropy",
+        "entropy_min": 3.5
+      },
+      "cwe": "CWE-798"
+    },
+    {
+      "id": "SS-WEB-SECRET-007",
+      "title": "Stripe live secret or restricted key in response",
+      "severity": "critical",
+      "category": "secrets",
+      "advisory": false,
+      "reference": "https://docs.stripe.com/keys",
+      "description": "A Stripe live-mode secret (sk_live_) or restricted (rk_live_) key is present. Publishable keys (pk_live_) are meant to be public and are not reported.",
+      "remediation": "Roll the key in the Stripe dashboard and keep it server-side.",
+      "requires": [
+        "body"
+      ],
+      "check": {
+        "kind": "secrule",
+        "patterns": [
+          "/\\b[sr]k_live_[0-9a-zA-Z]{24,99}/"
+        ],
+        "cond": "any",
+        "redact": "token",
+        "validator": "entropy",
+        "entropy_min": 3.0
+      },
+      "cwe": "CWE-798"
+    },
+    {
+      "id": "SS-WEB-SECRET-008",
+      "title": "Slack token or webhook URL in response",
+      "severity": "high",
+      "category": "secrets",
+      "advisory": false,
+      "reference": "https://api.slack.com/authentication/token-types",
+      "description": "A Slack API token (xoxb/xoxp/...) or incoming-webhook URL is present.",
+      "remediation": "Revoke the token or webhook in Slack and rotate it.",
+      "requires": [
+        "body"
+      ],
+      "check": {
+        "kind": "secrule",
+        "patterns": [
+          "/\\bxox[baprs]-[0-9A-Za-z-]{10,72}/",
+          "/hooks\\.slack\\.com/services/T[A-Z0-9]{8,}/B[A-Z0-9]{8,}/[A-Za-z0-9]{20,}/"
+        ],
+        "cond": "any",
+        "redact": "token",
+        "validator": "entropy",
+        "entropy_min": 3.0
+      },
+      "cwe": "CWE-798"
+    },
+    {
+      "id": "SS-WEB-SECRET-009",
+      "title": "Private key material in response",
+      "severity": "critical",
+      "category": "secrets",
+      "advisory": false,
+      "reference": "https://cwe.mitre.org/data/definitions/321.html",
+      "description": "A PEM/PGP private-key block header appears in the response. Only the header line is reported, never the key body.",
+      "remediation": "Treat the key as compromised: revoke, reissue and find how it was published.",
+      "requires": [
+        "body"
+      ],
+      "check": {
+        "kind": "secrule",
+        "patterns": [
+          "-----BEGIN RSA PRIVATE KEY-----",
+          "-----BEGIN EC PRIVATE KEY-----",
+          "-----BEGIN DSA PRIVATE KEY-----",
+          "-----BEGIN OPENSSH PRIVATE KEY-----",
+          "-----BEGIN PRIVATE KEY-----",
+          "-----BEGIN ENCRYPTED PRIVATE KEY-----",
+          "-----BEGIN PGP PRIVATE KEY BLOCK-----"
+        ],
+        "cond": "any",
+        "redact": "none"
+      },
+      "cwe": "CWE-321"
+    },
+    {
+      "id": "SS-WEB-SECRET-010",
+      "title": "JSON Web Token in response",
+      "severity": "medium",
+      "category": "secrets",
+      "advisory": false,
+      "reference": "https://datatracker.ietf.org/doc/html/rfc7519",
+      "description": "A structurally valid, signed JWT (header and payload decode to JSON objects with an alg) appears in the response body. A live bearer token in markup or scripts can be replayed; some JWTs (for example Supabase anon keys) are public by design.",
+      "remediation": "Do not embed bearer tokens in pages or scripts; confirm whether this token is meant to be public.",
+      "requires": [
+        "body"
+      ],
+      "check": {
+        "kind": "secrule",
+        "patterns": [
+          "/eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}/"
+        ],
+        "cond": "any",
+        "redact": "jwt",
+        "validator": "jwt_signed"
+      },
+      "cwe": "CWE-522"
+    },
+    {
+      "id": "SS-WEB-SECRET-011",
+      "title": "Unsigned JWT (alg=none) in response",
+      "severity": "high",
+      "category": "secrets",
+      "advisory": false,
+      "reference": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html",
+      "description": "A JWT whose header declares alg=none appears in the response. Servers that accept such tokens allow trivial forgery.",
+      "remediation": "Reject alg=none on the server and stop issuing unsigned tokens.",
+      "requires": [
+        "body"
+      ],
+      "check": {
+        "kind": "secrule",
+        "patterns": [
+          "/eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\./"
+        ],
+        "cond": "any",
+        "redact": "jwt",
+        "validator": "jwt_alg_none"
+      },
+      "cwe": "CWE-347"
+    },
+    {
+      "id": "SS-WEB-SECRET-012",
+      "title": "SendGrid API key in response",
+      "severity": "high",
+      "category": "secrets",
+      "advisory": false,
+      "reference": "https://docs.sendgrid.com/ui/account-and-settings/api-keys",
+      "description": "A string in the SendGrid API key format (SG.xxx.yyy) passed an entropy check.",
+      "remediation": "Delete the key in SendGrid and create a restricted replacement.",
+      "requires": [
+        "body"
+      ],
+      "check": {
+        "kind": "secrule",
+        "patterns": [
+          "/\\bSG\\.[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43}/"
+        ],
+        "cond": "any",
+        "redact": "token",
+        "validator": "entropy",
+        "entropy_min": 3.5
+      },
+      "cwe": "CWE-798"
+    },
+    {
+      "id": "SS-WEB-SECRET-013",
+      "title": "npm access token in response",
+      "severity": "high",
+      "category": "secrets",
+      "advisory": false,
+      "reference": "https://docs.npmjs.com/about-access-tokens",
+      "description": "A string in the npm granular/automation token format (npm_ + 36 characters) passed an entropy check.",
+      "remediation": "Revoke the token on npmjs.com and publish via trusted publishing or CI secrets.",
+      "requires": [
+        "body"
+      ],
+      "check": {
+        "kind": "secrule",
+        "patterns": [
+          "/\\bnpm_[A-Za-z0-9]{36}/"
+        ],
+        "cond": "any",
+        "redact": "token",
+        "validator": "entropy",
+        "entropy_min": 3.5
+      },
+      "cwe": "CWE-798"
+    },
+    {
+      "id": "SS-WEB-PII-001",
+      "title": "E-mail addresses in response (informational)",
+      "severity": "info",
+      "category": "pii",
+      "advisory": false,
+      "reference": "https://cwe.mitre.org/data/definitions/359.html",
+      "description": "The response body contains e-mail addresses (asset-style names like logo@2x.png are ignored). Reported once per response with a count and a masked example; many are legitimate contact addresses.",
+      "remediation": "Confirm the addresses are meant to be public; remove personal data from public responses.",
+      "requires": [
+        "body",
+        "document"
+      ],
+      "check": {
+        "kind": "secrule",
+        "patterns": [
+          "/[A-Za-z0-9._%+-]+@[A-Za-z][A-Za-z0-9.-]*\\.[A-Za-z]{2,}/"
+        ],
+        "cond": "any",
+        "validator": "email",
+        "redact": "email",
+        "aggregate": true
+      },
+      "cwe": "CWE-359"
+    },
+    {
+      "id": "SS-WEB-PII-002",
+      "title": "Phone numbers in response (informational)",
+      "severity": "info",
+      "category": "pii",
+      "advisory": false,
+      "reference": "https://cwe.mitre.org/data/definitions/359.html",
+      "description": "The response body contains separator-formatted 3-3-4 digit phone numbers such as 415-555-0132 or (415) 555-0132 (with or without a country-code prefix). Reported once per response with a count and a masked example; the pattern is deliberately conservative and will miss unformatted numbers.",
+      "remediation": "Confirm the numbers are meant to be public; remove personal data from public responses.",
+      "requires": [
+        "body",
+        "document"
+      ],
+      "check": {
+        "kind": "secrule",
+        "patterns": [
+          "/\\(?[0-9]{3}\\)?[ .-][0-9]{3}[ .-][0-9]{4}/"
+        ],
+        "cond": "any",
+        "validator": "phone",
+        "redact": "phone",
+        "aggregate": true
+      },
+      "cwe": "CWE-359"
+    },
+    {
+      "id": "SS-WEB-DISC-001",
+      "title": "Server header discloses a product version",
+      "severity": "low",
+      "category": "disclosure",
+      "advisory": false,
+      "reference": "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/01-Information_Gathering/02-Fingerprint_Web_Server",
+      "description": "The Server header contains a product/version token (for example nginx/1.18.0), which helps attackers pick known exploits.",
+      "remediation": "Configure the server to send only the product name or remove the header (nginx `server_tokens off`, Apache `ServerTokens Prod`).",
+      "requires": [
+        "headers"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "server_version"
+      },
+      "cwe": "CWE-200"
+    },
+    {
+      "id": "SS-WEB-DISC-002",
+      "title": "X-Powered-By header present",
+      "severity": "low",
+      "category": "disclosure",
+      "advisory": false,
+      "reference": "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/01-Information_Gathering/02-Fingerprint_Web_Server",
+      "description": "X-Powered-By reveals the application framework or runtime.",
+      "remediation": "Remove the header (Express `app.disable('x-powered-by')`, PHP `expose_php=Off`).",
+      "requires": [
+        "headers"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "x_powered_by"
+      },
+      "cwe": "CWE-200"
+    },
+    {
+      "id": "SS-WEB-DISC-003",
+      "title": "Framework version header present",
+      "severity": "low",
+      "category": "disclosure",
+      "advisory": false,
+      "reference": "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/01-Information_Gathering/02-Fingerprint_Web_Server",
+      "description": "A framework-specific version header (X-AspNet-Version, X-AspNetMvc-Version, X-Generator) is sent.",
+      "remediation": "Disable the header in the framework or strip it at the proxy.",
+      "requires": [
+        "headers"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "framework_version_headers",
+        "params": {
+          "headers": [
+            "x-aspnet-version",
+            "x-aspnetmvc-version",
+            "x-generator"
+          ]
+        }
+      },
+      "cwe": "CWE-200"
+    },
+    {
+      "id": "SS-WEB-DISC-004",
+      "title": "Generator meta tag discloses a version (informational)",
+      "severity": "info",
+      "category": "disclosure",
+      "advisory": false,
+      "reference": "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/01-Information_Gathering/02-Fingerprint_Web_Server",
+      "description": "A <meta name=\"generator\"> tag carries a product name with a version number.",
+      "remediation": "Remove or genericise the generator tag.",
+      "requires": [
+        "html",
+        "body"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "generator_meta"
+      },
+      "cwe": "CWE-200"
+    },
+    {
+      "id": "SS-WEB-LIST-001",
+      "title": "Directory listing exposed",
+      "severity": "medium",
+      "category": "exposure",
+      "advisory": false,
+      "reference": "https://cwe.mitre.org/data/definitions/548.html",
+      "description": "The response is an auto-generated directory index (Apache/nginx 'Index of /', Python 'Directory listing for /', IIS '[To Parent Directory]'), exposing file names and often backups or source.",
+      "remediation": "Disable auto-indexing (nginx `autoindex off`, Apache `Options -Indexes`).",
+      "requires": [
+        "html",
+        "2xx",
+        "body"
+      ],
+      "check": {
+        "kind": "lift",
+        "dialect": "yara",
+        "source": "web-errors.yar",
+        "rule": "web_directory_listing"
+      },
+      "cwe": "CWE-548"
+    },
+    {
+      "id": "SS-WEB-ERR-001",
+      "title": "Stack trace or debug error page exposed",
+      "severity": "medium",
+      "category": "exposure",
+      "advisory": false,
+      "reference": "https://cwe.mitre.org/data/definitions/209.html",
+      "description": "The response contains a runtime stack trace or framework debug page (Python, Java, PHP, ASP.NET, Node, Rails, Django, Laravel, Spring), exposing file paths, library versions and sometimes secrets.",
+      "remediation": "Turn off debug mode in production and return generic error pages; log details server-side.",
+      "requires": [
+        "body",
+        "document"
+      ],
+      "check": {
+        "kind": "lift",
+        "dialect": "yara",
+        "source": "web-errors.yar",
+        "rule": "web_error_stack_trace"
+      },
+      "cwe": "CWE-209"
+    },
+    {
+      "id": "SS-WEB-ERR-002",
+      "title": "Database error message exposed",
+      "severity": "medium",
+      "category": "exposure",
+      "advisory": false,
+      "reference": "https://cwe.mitre.org/data/definitions/209.html",
+      "description": "The response contains a verbatim database error (MySQL, Oracle, SQL Server, PostgreSQL, SQLite signatures), which usually indicates unhandled input reaching a query and discloses schema details.",
+      "remediation": "Catch database errors, return generic messages, and use parameterised queries.",
+      "requires": [
+        "body",
+        "document"
+      ],
+      "check": {
+        "kind": "lift",
+        "dialect": "zap-txt",
+        "source": "sql-errors.txt"
+      },
+      "cwe": "CWE-209"
+    },
+    {
+      "id": "SS-WEB-SMAP-001",
+      "title": "Source map referenced from production asset",
+      "severity": "low",
+      "category": "exposure",
+      "advisory": false,
+      "reference": "https://cwe.mitre.org/data/definitions/540.html",
+      "description": "A script or stylesheet points to a source map (sourceMappingURL comment, inline data: map, or SourceMap/X-SourceMap header). The reference alone does not prove the map is downloadable; see SS-WEB-SMAP-002.",
+      "remediation": "Do not ship source maps (or their references) to production, or restrict them to authenticated users.",
+      "requires": [
+        "script_or_style"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "sourcemap_reference"
+      },
+      "cwe": "CWE-540"
+    },
+    {
+      "id": "SS-WEB-SMAP-002",
+      "title": "Source map file served",
+      "severity": "medium",
+      "category": "exposure",
+      "advisory": false,
+      "reference": "https://cwe.mitre.org/data/definitions/540.html",
+      "description": "A captured response is a valid JavaScript source map (version, sources and mappings keys). Maps with sourcesContent reproduce the original source code.",
+      "remediation": "Remove source maps from the public web root or require authentication.",
+      "requires": [
+        "2xx",
+        "body"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "sourcemap_served"
+      },
+      "cwe": "CWE-540"
+    },
+    {
+      "id": "SS-WEB-JSLIB-001",
+      "title": "Known-vulnerable JavaScript library version",
+      "severity": "medium",
+      "category": "supply-chain",
+      "advisory": false,
+      "reference": "https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/",
+      "description": "The file name, versioned CDN path or banner identifies a JavaScript library version below the fixed release in a small curated table (jQuery, jQuery UI, Bootstrap, AngularJS, Lodash, Moment.js, Handlebars). Severity comes from the table entry. The table is not a vulnerability database.",
+      "remediation": "Upgrade to the fixed release, or replace the library; run a full SCA tool for complete coverage.",
+      "requires": [
+        "2xx"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "vulnerable_js_library"
+      },
+      "cwe": "CWE-1104"
+    },
+    {
+      "id": "SS-WEB-REDIR-001",
+      "title": "Redirect target controlled by a query parameter (advisory)",
+      "severity": "info",
+      "category": "redirect",
+      "advisory": true,
+      "reference": "https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html",
+      "description": "A 3xx response redirects to another site and the Location echoes a value from the request URL's query string, the signature of an open redirect. Advisory because only the captured request is inspected; no payload is sent.",
+      "remediation": "Map redirect targets to server-side identifiers or validate them against an allow-list of hosts.",
+      "requires": [
+        "headers",
+        "3xx"
+      ],
+      "check": {
+        "kind": "native",
+        "name": "open_redirect"
+      },
+      "cwe": "CWE-601"
+    }
+  ]
+}

@@ -1,0 +1,351 @@
+{
+  "SS-WEB-DISC-001": {
+    "ops": [
+      {
+        "op": "set_header",
+        "name": "Server",
+        "value": "nginx/1.18.0"
+      }
+    ],
+    "expect": "Server: nginx/1.18.0",
+    "near_miss": [
+      {
+        "name": "no version",
+        "ops": [
+          {
+            "op": "set_header",
+            "name": "Server",
+            "value": "Apache"
+          }
+        ]
+      },
+      {
+        "name": "product only",
+        "ops": [
+          {
+            "op": "set_header",
+            "name": "Server",
+            "value": "cloudflare"
+          }
+        ]
+      },
+      {
+        "name": "slash without a version",
+        "ops": [
+          {
+            "op": "set_header",
+            "name": "Server",
+            "value": "cloudflare/edge"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-DISC-002": {
+    "ops": [
+      {
+        "op": "add_header",
+        "name": "X-Powered-By",
+        "value": "PHP/8.1.2"
+      }
+    ],
+    "expect": "X-Powered-By: PHP/8.1.2"
+  },
+  "SS-WEB-DISC-003": {
+    "ops": [
+      {
+        "op": "add_header",
+        "name": "X-AspNet-Version",
+        "value": "4.0.30319"
+      }
+    ],
+    "expect": "x-aspnet-version: 4.0.30319"
+  },
+  "SS-WEB-LIST-001": {
+    "ops": [
+      {
+        "op": "set_body",
+        "text": "<html><head><title>Index of /backups</title></head><body><h1>Index of /backups</h1><a href=\"..\">Parent Directory</a></body></html>"
+      }
+    ],
+    "expect": "<title>Index of /",
+    "near_miss": [
+      {
+        "name": "ordinary page",
+        "ops": [
+          {
+            "op": "set_body",
+            "text": "<html><head><title>Home</title></head><body><p>Table of contents</p></body></html>"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-ERR-001": {
+    "ops": [
+      {
+        "op": "set_body",
+        "text": "<pre>Traceback (most recent call last):\n  File \"/app/main.py\", line 3, in <module>\nValueError: boom</pre>"
+      }
+    ],
+    "expect": "Traceback (most recent call last):",
+    "near_miss": [
+      {
+        "name": "generic error page",
+        "ops": [
+          {
+            "op": "set_body",
+            "text": "<p>Something went wrong. Reference: 4821</p>"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-ERR-002": {
+    "ops": [
+      {
+        "op": "set_body",
+        "text": "<p>You have an error in your SQL syntax; check the manual that corresponds to your MySQL server</p>"
+      }
+    ],
+    "expect": "You have an error in your SQL syntax",
+    "near_miss": [
+      {
+        "name": "prose about SQL",
+        "ops": [
+          {
+            "op": "set_body",
+            "text": "<p>SQL is a query language.</p>"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-SMAP-001": {
+    "ops": [
+      {
+        "op": "set_url",
+        "url": "https://app.example.test/static/app.js"
+      },
+      {
+        "op": "set_content_type",
+        "value": "application/javascript"
+      },
+      {
+        "op": "set_body",
+        "text": "var a=1;\n//# sourceMappingURL=app.js.map\n"
+      }
+    ],
+    "expect": "sourceMappingURL=app.js.map",
+    "near_miss": [
+      {
+        "name": "marker inside a string, not a comment",
+        "ops": [
+          {
+            "op": "set_url",
+            "url": "https://app.example.test/static/app.js"
+          },
+          {
+            "op": "set_content_type",
+            "value": "application/javascript"
+          },
+          {
+            "op": "set_body",
+            "text": "var s = 'sourceMappingURL=x';\n"
+          }
+        ]
+      },
+      {
+        "name": "no marker",
+        "ops": [
+          {
+            "op": "set_url",
+            "url": "https://app.example.test/static/app.js"
+          },
+          {
+            "op": "set_content_type",
+            "value": "application/javascript"
+          },
+          {
+            "op": "set_body",
+            "text": "var a=1;\n"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-SMAP-002": {
+    "ops": [
+      {
+        "op": "set_url",
+        "url": "https://app.example.test/static/app.js.map"
+      },
+      {
+        "op": "set_content_type",
+        "value": "application/json"
+      },
+      {
+        "op": "set_body",
+        "text": "{\"version\":3,\"sources\":[\"src/a.ts\"],\"sourcesContent\":[\"export const a = 1;\"],\"mappings\":\"AAAA\"}"
+      }
+    ],
+    "expect": "original source embedded",
+    "near_miss": [
+      {
+        "name": "JSON that is not a source map",
+        "ops": [
+          {
+            "op": "set_url",
+            "url": "https://app.example.test/static/data.json"
+          },
+          {
+            "op": "set_content_type",
+            "value": "application/json"
+          },
+          {
+            "op": "set_body",
+            "text": "{\"version\":3,\"name\":\"data\"}"
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-JSLIB-001": {
+    "ops": [
+      {
+        "op": "set_url",
+        "url": "https://app.example.test/static/jquery-3.4.1.min.js"
+      },
+      {
+        "op": "set_content_type",
+        "value": "application/javascript"
+      },
+      {
+        "op": "set_body",
+        "text": ""
+      }
+    ],
+    "expect": "jQuery 3.4.1 (from file name)",
+    "near_miss": [
+      {
+        "name": "exactly the first fixed release",
+        "ops": [
+          {
+            "op": "set_url",
+            "url": "https://app.example.test/static/jquery-3.5.0.min.js"
+          },
+          {
+            "op": "set_content_type",
+            "value": "application/javascript"
+          },
+          {
+            "op": "set_body",
+            "text": ""
+          }
+        ]
+      },
+      {
+        "name": "fixed release",
+        "ops": [
+          {
+            "op": "set_url",
+            "url": "https://app.example.test/static/jquery-3.7.1.min.js"
+          },
+          {
+            "op": "set_content_type",
+            "value": "application/javascript"
+          },
+          {
+            "op": "set_body",
+            "text": ""
+          }
+        ]
+      },
+      {
+        "name": "no version in the name",
+        "ops": [
+          {
+            "op": "set_url",
+            "url": "https://app.example.test/static/jquery.min.js"
+          },
+          {
+            "op": "set_content_type",
+            "value": "application/javascript"
+          },
+          {
+            "op": "set_body",
+            "text": ""
+          }
+        ]
+      }
+    ]
+  },
+  "SS-WEB-REDIR-001": {
+    "ops": [
+      {
+        "op": "set_status",
+        "value": 302
+      },
+      {
+        "op": "set_url",
+        "url": "https://app.example.test/go?next=https%3A%2F%2Fevil.test%2Fx"
+      },
+      {
+        "op": "add_header",
+        "name": "Location",
+        "value": "https://evil.test/x"
+      },
+      {
+        "op": "set_body",
+        "text": ""
+      }
+    ],
+    "expect": "query parameter `next` controls the redirect target",
+    "near_miss": [
+      {
+        "name": "relative redirect",
+        "ops": [
+          {
+            "op": "set_status",
+            "value": 302
+          },
+          {
+            "op": "set_url",
+            "url": "https://app.example.test/go?next=%2Fhome"
+          },
+          {
+            "op": "add_header",
+            "name": "Location",
+            "value": "/home"
+          },
+          {
+            "op": "set_body",
+            "text": ""
+          }
+        ]
+      },
+      {
+        "name": "external target not taken from the request",
+        "ops": [
+          {
+            "op": "set_status",
+            "value": 302
+          },
+          {
+            "op": "set_url",
+            "url": "https://app.example.test/login"
+          },
+          {
+            "op": "add_header",
+            "name": "Location",
+            "value": "https://sso.other.test/auth"
+          },
+          {
+            "op": "set_body",
+            "text": ""
+          }
+        ]
+      }
+    ]
+  }
+}

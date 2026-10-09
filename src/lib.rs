@@ -29,6 +29,7 @@ pub mod sigma_rule;
 pub mod stix;
 pub mod toolpolicy;
 pub mod wazuh_rule;
+pub mod web;
 
 use anyhow::{Context, Result};
 use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
@@ -3353,7 +3354,7 @@ mod tests {
         assert!(!dir.exists());
         let pool = open_sec_db(&dir).await.unwrap();
         kv_set(&pool, "findings", "k", "v").await.unwrap();
-        assert!(dir.join("sangsec.db").exists());
+        assert!(dir.join("sangsec.kv.json").exists());
         let _ = std::fs::remove_dir_all(
             std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("target-scratch-sangsec-nested"),

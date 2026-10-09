@@ -26,6 +26,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 serde_json = "1"
 hex = "0.4"
 bytes = "1"
+# gzip / deflate for the WARC and HAR web-scan adapters (pure-Rust miniz_oxide backend; no `unsafe`
+# in this crate's use of it).
+flate2 = "1"
 
 # The talon mail adapter (absorbed): MILTER protocol + mail parsing + HTTP/smtp
 # surfaces. Optional — indymilter pulls tokio::net::UnixListener unconditionally

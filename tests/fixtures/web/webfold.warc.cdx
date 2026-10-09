@@ -1,0 +1,3 @@
+https://test,example,shop./	20261009120000	https://shop.example.test/	text/html; charset=utf-8	200	E7JJBTuXwnlImqzP69j3UCdR4DRZHplNxZeiHXjmnLM=	0	183
+https://test,example,shop./static/jquery-3.4.1.min.js	20261009120000	https://shop.example.test/static/jquery-3.4.1.min.js	application/javascript	200	IpWN19VSbtVZJFETvOblFZ925ajaXQREmebZsGp+lE8=	0	28
+https://test,example,shop./missing	20261009120000	https://shop.example.test/missing	text/html	404	Au9hVdGnVq7TKiSbo0Msibhj3SuPhhrbdHtNtyGzUes=	0	35
