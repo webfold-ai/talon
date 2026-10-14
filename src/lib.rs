@@ -23,6 +23,15 @@
 //! except the explicit file/db operations each function's name says it does.
 
 pub mod agentsec;
+pub mod cis;
+pub mod debscan;
+pub mod gdpr;
+pub mod lynis;
+pub mod nist;
+pub mod scuba;
+pub mod trivy;
+pub mod zdr;
+
 pub mod evtx;
 pub mod regex_lite;
 pub mod sigma_rule;
@@ -949,7 +958,7 @@ pub fn kill_cmd(pid: &str) -> String {
 // §3c. COMPLY — the GRC / governance face
 // ════════════════════════════════════════════════════════════════════
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct Control {
     pub id: String,
     pub name: String,
@@ -963,7 +972,7 @@ pub struct PolicyRule {
 }
 
 /// Lines `a<TAB>b<TAB>…`, trimmed, `#`-comments and blanks skipped.
-fn tsv_rows(src: &str) -> Vec<Vec<String>> {
+pub fn tsv_rows(src: &str) -> Vec<Vec<String>> {
     src.split('\n')
         .filter_map(|line| {
             let l = lean_trim(line);
@@ -1685,7 +1694,7 @@ pub fn parse_lint_rules(src: &str) -> LintRules {
     r
 }
 
-fn is_ident_byte(b: u8) -> bool {
+fn is_ident_byte_wazuh(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
 }
 
@@ -1693,9 +1702,9 @@ fn ident_tokens(data: &[u8], ls: usize, e: usize) -> Vec<String> {
     let mut out = Vec::new();
     let mut i = ls;
     while i < e {
-        if is_ident_byte(data[i]) {
+        if is_ident_byte_wazuh(data[i]) {
             let s = i;
-            while i < e && is_ident_byte(data[i]) {
+            while i < e && is_ident_byte_wazuh(data[i]) {
                 i += 1;
             }
             out.push(String::from_utf8_lossy(&data[s..i]).into_owned());
@@ -1711,9 +1720,9 @@ fn first_kw(data: &[u8], ls: usize, e: usize, kws: &[String]) -> bool {
     while i < e && (data[i] == b' ' || data[i] == b'\t') {
         i += 1;
     }
-    if i < e && is_ident_byte(data[i]) {
+    if i < e && is_ident_byte_wazuh(data[i]) {
         let s = i;
-        while i < e && is_ident_byte(data[i]) {
+        while i < e && is_ident_byte_wazuh(data[i]) {
             i += 1;
         }
         let tok = String::from_utf8_lossy(&data[s..i]);
@@ -1728,9 +1737,9 @@ fn token_counts(data: &[u8]) -> HashMap<String, u32> {
     let n = data.len();
     let mut i = 0;
     while i < n {
-        if is_ident_byte(data[i]) {
+        if is_ident_byte_wazuh(data[i]) {
             let s = i;
-            while i < n && is_ident_byte(data[i]) {
+            while i < n && is_ident_byte_wazuh(data[i]) {
                 i += 1;
             }
             let tok = String::from_utf8_lossy(&data[s..i]).into_owned();

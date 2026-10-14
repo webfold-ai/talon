@@ -1,0 +1,17 @@
+# gdpr-policy.tsv
+# Maps runtime evidence to GDPR articles it touches.
+# Pattern: regex/substring. Control: Art-N. Effect: violates | satisfies.
+
+collect.*data.*without.*consent	Art-6	violates
+no.*consent.*ui	Art-7	violates
+process.*special.*category.*data.*without.*Art-9.*basis	Art-9	violates
+log.*personal.*data.*indefinitely	Art-5(1)(e)	violates
+no.*erasure.*endpoint	Art-17	violates
+no.*export.*endpoint	Art-20	violates
+no.*rectification.*endpoint	Art-16	violates
+no.*dpia.*for.*high.*risk	Art-35	violates
+breach.*not.*reported.*within.*72h	Art-33	violates
+no.*dpo.*appointed	Art-37	violates
+consent.*recorded.*per.*purpose	Art-7	satisfies
+data.*minimisation.*enforced	Art-5(1)(c)	satisfies
+data.*export.*endpoint.*exists	Art-20	satisfies

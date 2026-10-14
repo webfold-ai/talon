@@ -1,0 +1,5 @@
+# cis-policy.tsv
+cramfs.*installed	CIS-UBUNTU-22-01.02	violates
+freevxfs.*installed	CIS-UBUNTU-22-01.03	violates
+jffs2.*installed	CIS-UBUNTU-22-01.04	violates
+aslr.*disabled	CIS-UBUNTU-22-05.01	violates

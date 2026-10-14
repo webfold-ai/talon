@@ -1,0 +1,8 @@
+{
+  "framework": "Zero Data Retention (Ptyktos-internal)",
+  "source": "Ptyktos LLM tier policy",
+  "license": "internal",
+  "last_updated": "2026-10-15",
+  "control_count": 8,
+  "starter_controls": ["ZDR-LOG-1", "ZDR-LOG-2", "ZDR-TRN-1", "ZDR-TRN-2", "ZDR-RTM-1", "ZDR-RTM-2", "ZDR-EXT-1", "ZDR-EXT-2"]
+}

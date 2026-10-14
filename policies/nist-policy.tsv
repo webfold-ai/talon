@@ -1,0 +1,6 @@
+# nist-policy.tsv
+vuln.*scan.*disabled	RA-5	violates
+vuln.*scan.*enabled	RA-5	satisfies
+mfa.*admin.*disabled	IA-2	violates
+mfa.*user.*disabled	IA-2	violates
+audit.*log.*disabled	AU-2	violates

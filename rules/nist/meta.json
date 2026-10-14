@@ -1,0 +1,8 @@
+{
+  "framework": "NIST 800-53 Rev. 5",
+  "source": "https://csrc.nist.gov/projects/risk-management/sp800-53-controls/release-search (OSCAL JSON/YAML)",
+  "license": "public domain (US government work)",
+  "last_updated": "2026-10-15",
+  "control_count": 15,
+  "starter_controls": ["AC-2", "AU-2", "IA-2", "RA-5", "SC-7", "SI-2", "SI-3", "SI-4"]
+}

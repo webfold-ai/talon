@@ -38,6 +38,14 @@ indymilter = { version = "0.2", optional = true }
 mail-parser = { version = "0.9", optional = true }
 smtp-proto = { version = "0.2", optional = true }
 
+
+[[bin]]
+name = "sangsec-comply"
+path = "src/bin/sangsec-comply.rs"
+
+[[bin]]
+name = "sangsec-recon"
+path = "src/bin/sangsec-recon.rs"
 [features]
 milter = ["dep:tokio", "dep:indymilter", "dep:mail-parser", "dep:smtp-proto"]
 

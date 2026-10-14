@@ -1,0 +1,18 @@
+# scuba-controls.tsv
+#
+# CISA SCuBA (Secure Cloud Business Applications) controls for Microsoft 365.
+# Source: https://github.com/cisagov/ScuBA (CISA, public domain).
+# Loaded by `sangsec::parse_controls` (via the scuba-aware `parse_scuba_controls_tsv`).
+# Format: <id><TAB><title>
+
+SCUBA-M365-AM-1	Audit log search enabled in M365
+SCUBA-M365-AM-2	Audit log retention >= 90 days
+SCUBA-M365-AM-3	Audit log on for all user activity
+SCUBA-M365-EX-O1	External sharing links expire
+SCUBA-M365-EX-O2	External sharing limited to approved domains
+SCUBA-M365-DM-1	Data loss prevention enabled for sensitive data
+SCUBA-M365-DM-2	DLP alerts configured
+SCUBA-M365-AA-1	MFA enforced for all admins
+SCUBA-M365-AA-2	MFA enforced for all users
+SCUBA-M365-VULN-1	Monthly vulnerability scan
+SCUBA-M365-VULN-2	Critical CVEs patched within SLA
