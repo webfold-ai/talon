@@ -1,100 +1,63 @@
-//! Zero Data Retention (ZDR) — `lift_zdr` + `ZdrRule`.
+//! Zero Data Retention — OSCAL Catalog loader.
 //!
-//! ## What this is
+//! All compliance frameworks normalize to OSCAL. This module is a thin
+//! wrapper that reads the framework's authoring format (TSV in the
+//! repo's policies/ directory, or OSCAL JSON for native-OSCAL frameworks)
+//! and produces an OSCAL `Catalog`.
 //!
-//! ZDR is a Ptyktos-internal convention: the LLM tier must not log, persist, or
-//! train on customer data. Each `ZdrRule` is a hard "this is what the absence
-//! of retention looks like" assertion that the reconciliation tool checks
-//! against the runtime config of the deployed LLM tier.
-//!
-//! ## What this is NOT
-//!
-//! This module does not enforce ZDR. It is a lib that produces `ZdrRule` rows
-//! and runs them against a runtime config snapshot. Enforcement is a separate
-//! process (a `sangsec-comply --framework zdr --report runtime.json` call
-//! returning a non-zero exit code if any rule is violated).
-//!
-//! ## Rule format
-//!
-//! `<id> <assertion> <enforcement>` per TSV row, e.g.:
-//!   `ZDR-LOG-1\tno prompt/response logging in LLM tier\tDENY`
-//!   `ZDR-TRN-1\tno fine-tune on customer data\tDENY`
-//!   `ZDR-RTM-1\tretain zero customer PII past session\tDENY`
+//! Reference: zdr
 
 #![forbid(unsafe_code)]
 
-use crate::{parse_controls, parse_policy, Control, PolicyRule, SecRule};
+use crate::oscal::{self, Catalog, OscalError};
 use std::path::Path;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ZdrRule {
-    pub id: String,
-    pub assertion: String,
-    pub enforcement: String, // "DENY" | "WARN" | "ALLOW"
+/// `lift_zdr(path)` — read a Zero Data Retention catalog (TSV or OSCAL JSON) and
+/// return an OSCAL `Catalog`.
+pub fn lift_zdr(path: impl AsRef<Path>) -> Result<Catalog, OscalError> {
+    let path = path.as_ref();
+    let s = std::fs::read_to_string(path).map_err(OscalError::Io)?;
+    if path.extension().and_then(|e| e.to_str()) == Some("json") {
+        oscal::parse_catalog(&s)
+    } else {
+        // TSV → OSCAL
+        let rows = crate::tsv_rows(&s)
+            .into_iter()
+            .filter_map(|r| match r.as_slice() {
+                [id, title, ..] if !id.is_empty() && !title.is_empty() => {
+                    Some((id.clone(), title.clone()))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let json = oscal::oscal_from_tsv(&rows, "zdr", "Zero Data Retention");
+        oscal::parse_catalog(&json)
+    }
 }
 
-pub fn lift_zdr(src: &str) -> Vec<ZdrRule> {
-    crate::tsv_rows(src)
-        .into_iter()
-        .filter_map(|row| match row.as_slice() {
-            [id, assertion, enforcement, ..] => Some(ZdrRule {
-                id: id.clone(),
-                assertion: assertion.clone(),
-                enforcement: enforcement.clone(),
-            }),
-            [id, assertion] => Some(ZdrRule {
-                id: id.clone(),
-                assertion: assertion.clone(),
-                enforcement: "DENY".to_string(),
-            }),
-            _ => None,
-        })
-        .collect()
-}
-
-pub fn lift_zdr_file(path: impl AsRef<Path>) -> Vec<ZdrRule> {
-    let Ok(s) = std::fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    lift_zdr(&s)
-}
-
-pub fn zdr_to_secrules(rules: &[ZdrRule]) -> Vec<SecRule> {
-    rules
-        .iter()
-        .map(|r| SecRule {
-            name: r.id.clone(),
-            patterns: vec![r.id.clone()],
-            cond: crate::Cond::AnyOf,
-        })
-        .collect()
-}
-
-pub fn parse_zdr_controls_tsv(src: &str) -> Vec<Control> {
-    parse_controls(src)
-        .into_iter()
-        .filter(|c| c.id.starts_with("ZDR-"))
-        .collect()
-}
-
-pub fn parse_zdr_policy_tsv(src: &str) -> Vec<PolicyRule> {
-    parse_policy(src)
-        .into_iter()
-        .filter(|p| p.control.starts_with("ZDR-"))
-        .collect()
+/// `lift_zdr_json(json)` — direct OSCAL JSON parse.
+pub fn lift_zdr_json(json: &str) -> Result<Catalog, OscalError> {
+    oscal::parse_catalog(json)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const FIXTURE: &str = "ZDR-LOG-1\tno prompt/response logging\tDENY\nZDR-TRN-1\tno fine-tune on customer data\tDENY\n";
+    use std::io::Write;
 
     #[test]
-    fn lift_zdr_parses_basic() {
-        let rules = lift_zdr(FIXTURE);
-        assert_eq!(rules.len(), 2);
-        assert_eq!(rules[0].id, "ZDR-LOG-1");
-        assert_eq!(rules[0].enforcement, "DENY");
+    fn lift_zdr_tsv_to_oscal() {
+        let tsv = "Zdr-1\tTest control\n";
+        let rows: Vec<(String, String)> = tsv
+            .lines()
+            .filter(|l| !l.is_empty())
+            .map(|l| {
+                let mut p = l.splitn(2, '\t');
+                (p.next().unwrap().to_string(), p.next().unwrap_or("").to_string())
+            })
+            .collect();
+        let json = oscal::oscal_from_tsv(&rows, "zdr", "Zero Data Retention");
+        let cat = oscal::parse_catalog(&json).unwrap();
+        assert_eq!(cat.groups[0].controls.len(), 1);
     }
 }

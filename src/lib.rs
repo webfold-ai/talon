@@ -27,6 +27,7 @@ pub mod cis;
 pub mod debscan;
 pub mod gdpr;
 pub mod lynis;
+pub mod oscal;
 pub mod nist;
 pub mod scuba;
 pub mod trivy;
@@ -41,7 +42,14 @@ pub mod wazuh_rule;
 
 use anyhow::{Context, Result};
 use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, BTreeMap};
+pub use oscal::{
+    AssessmentResults, Catalog, ControlPart, Finding, Group, Metadata, Observation,
+    OscalControl, OscalError, OscalResult, Poam, PoamItem, PoamObservation,
+    RelevantEvidence, ReviewedControl, Subject, Target, findings_to_poam,
+    link_observations_to_controls, oscal_from_tsv, oscal_from_tsv_file, parse_assessment_results,
+    parse_assessment_results_file, parse_catalog, parse_catalog_file,
+};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 // TIM-SPEC.md T4 — advisory-only SOC-dashboard category for EDR findings

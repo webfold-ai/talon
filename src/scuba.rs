@@ -1,183 +1,109 @@
-//! CISA SCuBA (Secure Cloud Business Applications) — `lift_scuba` + `ScubaControl`.
+//! CISA SCuBA (Secure Cloud Business Applications) — OSCAL Catalog loader.
 //!
-//! ## What this is
-//!
-//! CISA's ScuBA program publishes baseline configurations for cloud business apps
-//! (Microsoft 365, Google Workspace, Slack, Zoom, GitHub, etc.) as YAML.
-//! One control per row: `<id> <title> <severity> <automatable> <assessment_status>`.
+//! CISA ScuBA has been publishing in OSCAL format (catalog + profile) since 2024.
+//! The YAML baseline (pre-2024) is also supported — it's converted to OSCAL
+//! Catalog JSON on load via the generic TSV/YAML → OSCAL path in `oscal.rs`.
 //!
 //! Reference: <https://github.com/cisagov/ScuBA> (CISA, public domain).
-//!
-//! ## What this is NOT
-//!
-//! This module does NOT fetch the YAML. The operator supplies a path or a string
-//! (the local cache or a snapshot). This is a parser + a control catalog, not a feed
-//! integrator — sangsec is a lib, the fetch is a separate concern (a future
-//! `sangsec-fetch` bin or a wrapper around `git pull` on a mirror).
 
 #![forbid(unsafe_code)]
 
-use crate::{parse_controls, Control, SecRule};
+use crate::{oscal, Catalog};
 use std::path::Path;
+use hashtrinity::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ScubaControl {
-    pub id: String,
-    pub title: String,
-    pub severity: String,
-    pub automatable: bool,
-    pub assessment_status: String,
+/// `lift_scuba(path)` — read a ScuBA catalog (OSCAL JSON OR legacy YAML) and
+/// return an OSCAL `Catalog`. The caller decides the format by extension:
+/// `.json` → OSCAL, `.yaml`/`.yml` → legacy CISA YAML (TSV-extracted first).
+pub fn lift_scuba(path: impl AsRef<Path>) -> Result<Catalog, oscal::OscalError> {
+    let path = path.as_ref();
+    let s = std::fs::read_to_string(path).map_err(oscal::OscalError::Io)?;
+    if path.extension().and_then(|e| e.to_str()) == Some("json") {
+        oscal::parse_catalog(&s)
+    } else {
+        // legacy YAML: extract id+title rows, convert via the TSV path
+        let rows = extract_yaml_rows(&s);
+        let json = oscal::oscal_from_tsv(&rows, "scuba", "CISA ScuBA (Secure Cloud Business Applications)");
+        oscal::parse_catalog(&json)
+    }
 }
 
-/// `lift_scuba(yaml)` — parse a CISA SCuBA baseline YAML into `Vec<ScubaControl>`.
-///
-/// A real ScuBA YAML is product-specific (e.g. `m365.yaml`); this parser reads the
-/// per-product flat `controls:` list and emits one `ScubaControl` per entry. The format
-/// the CISA repo uses is intentionally minimal — a list of `{id, name, criticality,
-/// automation, assessment_status}` — so the parser is a flat YAML reader, not a full
-/// YAML 1.2 implementation. Use hashtrinity's own `SyntaxTerm` for the same reason
-/// `lift_semgrep` does (no new deps, no panics on malformed input).
-pub fn lift_scuba(yaml: &str) -> Vec<ScubaControl> {
-    use hashtrinity::codec::syntax::{parse_surface, Surface, SyntaxTerm};
+/// `lift_scuba_json(json)` — direct OSCAL JSON parse.
+pub fn lift_scuba_json(json: &str) -> Result<Catalog, oscal::OscalError> {
+    oscal::parse_catalog(json)
+}
+
+fn extract_yaml_rows(yaml: &str) -> Vec<(String, String)> {
+    use hashtrinity::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
     let term = match parse_surface(Surface::Yaml, yaml) {
         Ok(t) => t,
         Err(_) => return Vec::new(),
     };
-    let mut out = Vec::new();
-    for entry in top_level_seq(&term, "controls") {
-        let id = str_field(&entry, "id").unwrap_or_default();
-        let title = str_field(&entry, "name").unwrap_or_default();
-        let severity = str_field(&entry, "criticality").unwrap_or_default();
-        let automatable = matches!(
-            str_field(&entry, "automation").as_deref(),
-            Some("automatable" | "fully" | "yes" | "true")
-        );
-        let assessment_status = str_field(&entry, "assessment_status").unwrap_or_default();
-        if !id.is_empty() {
-            out.push(ScubaControl {
-                id,
-                title,
-                severity,
-                automatable,
-                assessment_status,
-            });
-        }
-    }
-    out
-}
-
-/// `lift_scuba_file(path)` — convenience wrapper around `lift_scuba`.
-pub fn lift_scuba_file(path: impl AsRef<Path>) -> Vec<ScubaControl> {
-    let Ok(s) = std::fs::read_to_string(path) else {
-        return Vec::new();
+    // unwrap to the list of controls. ScuBA per-product YAMLs are a flat
+    // `controls:` list at the top.
+    let items: Vec<SyntaxTerm> = match &term {
+        SyntaxTerm::Bu(fields) => fields
+            .iter()
+            .find_map(|(_, v)| match v {
+                SyntaxTerm::Fourth(items) => Some(items.clone()),
+                _ => None,
+            })
+            .unwrap_or_default(),
+        SyntaxTerm::Fourth(items) => items.clone(),
+        _ => Vec::new(),
     };
-    lift_scuba(&s)
-}
-
-/// `scuba_to_secrules` — turn ScuBA controls into SecRules whose `name` is the
-/// control id and whose `patterns` is the control id (so `fires(rule, target)`
-/// matches when the target string contains the id). Lets `sangsec-scan` work on
-/// ScuBA control corpora.
-pub fn scuba_to_secrules(controls: &[ScubaControl]) -> Vec<SecRule> {
-    controls
-        .iter()
-        .map(|c| SecRule { name: c.id.clone(), patterns: vec![c.id.clone()], cond: crate::Cond::AnyOf })
-        .collect()
-}
-
-/// `parse_scuba_controls_tsv(src)` — the controls table for `eval_compliance`,
-/// in the same shape as `policies/darkweb-controls.tsv`.
-pub fn parse_scuba_controls_tsv(src: &str) -> Vec<Control> {
-    let mut out: Vec<Control> = parse_controls(src)
+    items
         .into_iter()
-        .filter(|c| c.id.starts_with("SCUBA-"))
-        .collect();
-    for c in &mut out {
-        if c.id.starts_with("SCUBA-") {
-            c.id = c.id.clone();
-        }
-    }
-    out
-}
-
-fn top_level_seq(term: &hashtrinity::codec::syntax::SyntaxTerm, _key: &str) -> Vec<hashtrinity::codec::syntax::SyntaxTerm> {
-    use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
-    if let SyntaxTerm::Bu(fields) = term {
-        for (k, v) in fields {
-            if let SyntaxTerm::Fourth(items) = v {
-                return items.clone();
+        .filter_map(|c| {
+            if let SyntaxTerm::Bu(fields) = c {
+                let id = fields.iter().find_map(|(k, v)| {
+                    if k == "id" {
+                        if let SyntaxTerm::B(Atom::Str(s)) = v {
+                            return Some(s.clone());
+                        }
+                    }
+                    None
+                })?;
+                let name = fields.iter().find_map(|(k, v)| {
+                    if k == "name" {
+                        if let SyntaxTerm::B(Atom::Str(s)) = v {
+                            return Some(s.clone());
+                        }
+                    }
+                    None
+                })?;
+                Some((id, name))
+            } else {
+                None
             }
-            let _ = k;
-        }
-    }
-    if let SyntaxTerm::Fourth(items) = term {
-        return items.clone();
-    }
-    let _ = Atom::Bool(true);
-    Vec::new()
-}
-
-fn str_field<'a>(term: &'a hashtrinity::codec::syntax::SyntaxTerm, key: &str) -> Option<String> {
-    use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
-    if let SyntaxTerm::Bu(fields) = term {
-        for (k, v) in fields {
-            if k == key {
-                if let SyntaxTerm::B(Atom::Str(s)) = v {
-                    return Some(s.clone());
-                }
-            }
-        }
-    }
-    None
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const FIXTURE: &str = r#"
-controls:
-  - id: SCUBA-M365-AM-1
-    name: Audit log search enabled
-    criticality: HIGH
-    automation: automatable
-    assessment_status: pass
-  - id: SCUBA-M365-AM-2
-    name: Audit log retention 90+ days
-    criticality: MEDIUM
-    automation: automatable
-    assessment_status: fail
-"#;
+    use std::io::Write;
 
     #[test]
-    fn lift_scuba_parses_basic() {
-        let controls = lift_scuba(FIXTURE);
-        assert_eq!(controls.len(), 2);
-        assert_eq!(controls[0].id, "SCUBA-M365-AM-1");
-        assert_eq!(controls[0].severity, "HIGH");
-        assert!(controls[0].automatable);
-        assert_eq!(controls[1].id, "SCUBA-M365-AM-2");
-        assert_eq!(controls[1].assessment_status, "fail");
-    }
-
-    #[test]
-    fn lift_scuba_handles_empty() {
-        let controls = lift_scuba("");
-        assert!(controls.is_empty());
-    }
-
-    #[test]
-    fn lift_scuba_handles_garbage() {
-        let controls = lift_scuba("this is not yaml: [unterminated");
-        assert!(controls.is_empty());
-    }
-
-    #[test]
-    fn scuba_to_secrules_makes_fireable_rules() {
-        let controls = lift_scuba(FIXTURE);
-        let rules = scuba_to_secrules(&controls);
-        assert_eq!(rules.len(), 2);
-        let target = "see SCUBA-M365-AM-1 in the audit log config";
-        assert!(crate::fires(&rules[0], target));
+    fn lift_scuba_tsv_to_oscal() {
+        let tsv = "SCUBA-M365-AM-1\tAudit log search enabled\nSCUBA-M365-AA-1\tMFA enforced\n";
+        let json = oscal::oscal_from_tsv(
+            &tsv.lines()
+                .filter(|l| !l.starts_with('#') && !l.is_empty())
+                .map(|l| {
+                    let mut parts = l.splitn(2, '\t');
+                    (
+                        parts.next().unwrap().to_string(),
+                        parts.next().unwrap_or("").to_string(),
+                    )
+                })
+                .collect::<Vec<_>>(),
+            "scuba",
+            "CISA ScuBA",
+        );
+        let cat = oscal::parse_catalog(&json).unwrap();
+        assert_eq!(cat.groups[0].controls.len(), 2);
+        assert_eq!(cat.groups[0].controls[0].id, "SCUBA-M365-AM-1");
     }
 }

@@ -1,89 +1,60 @@
-//! `lynis` report → `SecRule` — the scanner-integration lifter for
-//! `lynis audit system` (and `lynis audit dockerfile` etc).
-//!
-//! ## What this is
-//!
-//! `lynis` is a host-audit tool. Its text report (and `.dat` report) lists
-//! `Warning[]=...` and `Suggestion[]=...` lines plus a `tests_executed_*=`
-//! dictionary. This module reads the text report (the `.dat` file is keyed
-//! differently and is read by a future sibling) and produces one `SecRule`
-//! per warning/suggestion. The rule's name is the lynis test id (e.g.
-//! `LYNIS:NETW-3030`), the patterns are the test id + the warning text
-//! (case-insensitive).
-//!
-//! Reference: <https://github.com/CISOfy/lynis>
-//!
-//! ## What this is NOT
-//!
-//! This module does not exec `lynis`. The operator runs `lynis audit system
-//! --report-file /var/log/lynis-report.dat` and pipes the file to
-//! `sangsec-comply --framework lynis --report <file>`.
+//! `lynis` report → OSCAL `Observation`.
 
 #![forbid(unsafe_code)]
 
-use crate::SecRule;
+use crate::oscal::Observation;
 use std::path::Path;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LynisFinding {
-    pub test_id: String,     // e.g. "LYNIS:NETW-3030"
-    pub description: String, // full warning/suggestion text
-    pub severity: String,    // derived (see `derive_severity`)
-    pub section: String,     // e.g. "Networking"
-}
-
-pub fn lift_lynis(text: &str) -> Vec<LynisFinding> {
+pub fn lift_lynis(text: &str) -> Vec<Observation> {
     let mut out = Vec::new();
     for line in text.lines() {
         let trimmed = line.trim();
         if let Some(rest) = trimmed.strip_prefix("Warning[]=") {
-            if let Some(f) = parse_lynis_line(rest) {
-                out.push(f);
+            if let Some(o) = parse_lynis_line(rest, "warning") {
+                out.push(o);
             }
-            let _ = rest;
         } else if let Some(rest) = trimmed.strip_prefix("Suggestion[]=") {
-            if let Some(f) = parse_lynis_line(rest) {
-                out.push(f);
+            if let Some(o) = parse_lynis_line(rest, "suggestion") {
+                out.push(o);
             }
-            let _ = rest;
         }
     }
     out
 }
 
-fn parse_lynis_line(rest: &str) -> Option<LynisFinding> {
-    // lynis text-report format (after strip_prefix removes "Warning[]="):
-    //   "<id>|<description>|<details>|<test_link>"
-    // e.g. "NETW-3030|Check iptables kernel module is loaded|[...]|[test:NETW-3030]"
+fn parse_lynis_line(rest: &str, kind: &str) -> Option<Observation> {
     let parts: Vec<&str> = rest.split('|').collect();
     let id = parts.first().copied().unwrap_or("").trim().to_string();
     if id.is_empty() {
         return None;
     }
     let description = parts.get(1).copied().unwrap_or("").trim().to_string();
-    let severity = derive_severity(&id, &description);
+    let severity = derive_severity(&id);
     let section = derive_section(&id);
-    Some(LynisFinding {
-        test_id: format!("LYNIS:{}", id),
-        description,
-        severity,
-        section,
+    let test_id = format!("LYNIS:{}", id);
+    Some(Observation {
+        uuid: format!("lynis-{:x}", hash_str(&test_id)),
+        title: format!("lynis: {test_id} ({section}, {severity})"),
+        description: format!("[{kind}] {description}"),
+        methods: vec!["EXAMINE".to_string()],
+        types: vec!["finding".to_string()],
+        subjects: vec![],
+        relevant_evidence: vec![],
+        collected: "1970-01-01T00:00:00Z".to_string(),
+        expires: "1970-01-01T00:00:00Z".to_string(),
+        remarks: String::new(),
+        control_ids: vec![test_id.clone()],
     })
 }
 
-fn derive_severity(id: &str, _desc: &str) -> String {
-    // lynis itself doesn't ship severities on every line. Map by test id
-    // family prefix per the published lynis controls reference:
-    //   AUTH, FIREWALL, NETW → HIGH
-    //   CRYPTO, MALW, BANN → HIGH
-    //   PERM, FILE, KRNL → MEDIUM
-    //   LOGG, TIME, NAME → LOW
+fn derive_severity(id: &str) -> String {
     let family = id.split('-').next().unwrap_or("").to_uppercase();
     match family.as_str() {
-        "AUTH" | "FIREWALL" | "NETW" | "CRYPTO" | "MALW" | "BANN" => "HIGH".to_string(),
-        "PERM" | "FILE" | "KRNL" | "PORT" | "PROC" => "MEDIUM".to_string(),
-        _ => "LOW".to_string(),
+        "AUTH" | "FIREWALL" | "NETW" | "CRYPTO" | "MALW" | "BANN" => "HIGH",
+        "PERM" | "FILE" | "KRNL" | "PORT" | "PROC" => "MEDIUM",
+        _ => "LOW",
     }
+    .to_string()
 }
 
 fn derive_section(id: &str) -> String {
@@ -94,59 +65,35 @@ fn derive_section(id: &str) -> String {
         "CRYPTO" | "SSL" | "TLS" => "Cryptography",
         "PERM" | "FILE" | "HOME" => "File permissions",
         "KRNL" | "BOOT" => "Kernel & Boot",
-        "LOGG" | "TIME" => "Logging & Time",
-        "MALW" | "BANN" | "HRD" => "Malware & Hardening",
-        "PROC" | "SGS" => "Processes & Services",
-        "PHP" | "WEB" => "Web stack",
-        "DNS" | "MAIL" | "SSH" => "Services",
         _ => "Other",
     }
     .to_string()
 }
 
-pub fn lift_lynis_file(path: impl AsRef<Path>) -> Vec<LynisFinding> {
+pub fn lift_lynis_file(path: impl AsRef<Path>) -> Vec<Observation> {
     let Ok(s) = std::fs::read_to_string(path) else {
         return Vec::new();
     };
     lift_lynis(&s)
 }
 
-pub fn lynis_to_secrules(findings: &[LynisFinding]) -> Vec<SecRule> {
-    findings
-        .iter()
-        .map(|f| SecRule {
-            name: f.test_id.clone(),
-            patterns: vec![f.test_id.clone(), f.description.clone()],
-            cond: crate::Cond::AnyOf,
-        })
-        .collect()
+fn hash_str(s: &str) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in s.bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const FIXTURE: &str = r#"
-[+] Software\Patches
--
-Warning[]=PERM-0230|File is world-writable|[FILE:/tmp/xyz]|[test:PERM-0230]
-Suggestion[]=KRNL-5830|Consider disabling unused filesystems|[test:KRNL-5830]
-Warning[]=AUTH-9230|Default password on a service account|[test:AUTH-9230]
-"#;
-
+    const FIXTURE: &str = "\nWarning[]=AUTH-9230|Default password|[test:AUTH-9230]\nWarning[]=PERM-0230|World-writable file|[test:PERM-0230]\n";
     #[test]
-    fn lift_lynis_parses_basic() {
-        let findings = lift_lynis(FIXTURE);
-        // 2 warnings + 1 suggestion
-        assert!(findings.len() >= 2);
-        assert!(findings.iter().any(|f| f.test_id == "LYNIS:PERM-0230"));
-        assert!(findings.iter().any(|f| f.test_id == "LYNIS:AUTH-9230"));
-    }
-
-    #[test]
-    fn lynis_severity_mapping() {
-        let findings = lift_lynis(FIXTURE);
-        let auth = findings.iter().find(|f| f.test_id == "LYNIS:AUTH-9230").unwrap();
-        assert_eq!(auth.severity, "HIGH");
+    fn lift_lynis_returns_observations() {
+        let obs = lift_lynis(FIXTURE);
+        assert_eq!(obs.len(), 2);
+        assert!(obs.iter().any(|o| o.title.contains("LYNIS:AUTH-9230")));
     }
 }

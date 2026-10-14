@@ -1,124 +1,24 @@
-//! `sangsec-recon` — multi-source reconciliation CLI.
-//!
-//! Reads multiple `--framework <FW> --report <PATH>` pairs (or a directory
-//! tree of reports grouped by framework) and cross-checks them: a `trivy`
-//! CVE finding that maps to both `NIST-RA-5` (vulnerability monitoring) and
-//! `SCUBA-VULN-1` (vuln scan) produces a single reconciliation record
-//! showing both links.
-//!
-//! ## Usage
-//!
-//! ```sh
-//! # From a directory of reports named by framework:
-//! #   reports/scuba.yaml, reports/nist.json, reports/trivy.json
-//! sangsec-recon --from reports/
-//!
-//! # From explicit pairs:
-//! sangsec-recon --framework scuba --report m365.yaml \
-//!                --framework trivy --report trivy.json
-//! ```
-//!
-//! ## Output
-//!
-//! One JSON object per line (JSON Lines) to stdout. Each object is a
-//! reconciliation record:
-//!
-//! ```json
-//! {"evidence":"CVE-2024-1234","links":[{"framework":"trivy","control":"CVE-2024-1234"},{"framework":"nist","control":"RA-5"}]}
-//! ```
-//!
-//! Exit code: 0 if all findings link to at least one framework control, 1 if
-//! any are unlinked, 2 on error.
+//! `sangsec-recon` — multi-source OSCAL reconciliation CLI.
 
 use anyhow::{bail, Context, Result};
 use sangsec::{
-    cis::{lift_cis, CisControl},
-    debscan::{lift_debscan, DebscanFinding},
-    gdpr::{lift_gdpr, GdprArticle},
-    lynis::{lift_lynis, LynisFinding},
-    nist::{lift_nist, NistControl},
-    scuba::{lift_scuba, ScubaControl},
-    trivy::{lift_trivy, TrivyFinding},
-    zdr::{lift_zdr, ZdrRule},
+    link_observations_to_controls, oscal, parse_assessment_results, parse_catalog,
+    AssessmentResults, Catalog, Observation, OscalResult,
 };
-use serde_json::json;
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-#[derive(Debug, Default)]
-struct ReconInput {
-    scuba: Vec<ScubaControl>,
-    cis: Vec<CisControl>,
-    nist: Vec<NistControl>,
-    zdr: Vec<ZdrRule>,
-    gdpr: Vec<GdprArticle>,
-    trivy: Vec<TrivyFinding>,
-    lynis: Vec<LynisFinding>,
-    debscan: Vec<DebscanFinding>,
-}
-
-fn load_dir(dir: &Path) -> Result<ReconInput> {
-    let mut out = ReconInput::default();
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-        let text = match fs::read_to_string(&path) {
-            Ok(s) => s,
-            Err(_) => continue,
-        };
-        if path.ends_with("scuba.yaml") || path.ends_with("scuba.yml") {
-            out.scuba.extend(lift_scuba(&text));
-        } else if path.ends_with("cis.yaml") || path.ends_with("cis.yml") {
-            out.cis.extend(lift_cis(&text));
-        } else if path.ends_with("nist.json") {
-            out.nist.extend(lift_nist(&text));
-        } else if path.ends_with("zdr.tsv") {
-            out.zdr.extend(lift_zdr(&text));
-        } else if path.ends_with("gdpr.tsv") {
-            out.gdpr.extend(lift_gdpr(&text));
-        } else if path.ends_with("trivy.json") {
-            out.trivy.extend(lift_trivy(&text));
-        } else if path.ends_with("lynis.txt") || path.ends_with("lynis.dat") || path.ends_with("lynis") {
-            out.lynis.extend(lift_lynis(&text));
-        } else if path.ends_with("debscan.txt") || path.ends_with("debscan") {
-            out.debscan.extend(lift_debscan(&text));
-        }
-    }
-    Ok(out)
-}
-
-fn load_explicit(framework: &str, path: &Path) -> Result<ReconInput> {
-    let text = fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
-    let mut out = ReconInput::default();
-    match framework {
-        "scuba" => out.scuba.extend(lift_scuba(&text)),
-        "cis" => out.cis.extend(lift_cis(&text)),
-        "nist" => out.nist.extend(lift_nist(&text)),
-        "zdr" => out.zdr.extend(lift_zdr(&text)),
-        "gdpr" => out.gdpr.extend(lift_gdpr(&text)),
-        "trivy" => out.trivy.extend(lift_trivy(&text)),
-        "lynis" => out.lynis.extend(lift_lynis(&text)),
-        "debscan" => out.debscan.extend(lift_debscan(&text)),
-        other => bail!("unknown framework: {other}"),
-    }
-    Ok(out)
-}
-
-fn main() -> Result<()> {
-    let mut pairs: Vec<(String, PathBuf)> = Vec::new();
-    let mut from_dir: Option<PathBuf> = None;
+fn parse_args() -> Result<(Option<PathBuf>, Vec<PathBuf>, PathBuf)> {
+    let mut catalog = None;
+    let mut results = Vec::new();
+    let mut out = None;
     let mut iter = std::env::args().skip(1);
     while let Some(arg) = iter.next() {
         match arg.as_str() {
-            "--framework" => pairs.push((
-                iter.next().context("--framework needs a value")?,
-                PathBuf::from(iter.next().context("--report needs a value")?),
-            )),
-            "--from" => from_dir = Some(PathBuf::from(iter.next().context("--from needs a value")?)),
+            "--catalog" => catalog = Some(PathBuf::from(iter.next().context("--catalog needs a value")?)),
+            "--results" => results.push(PathBuf::from(iter.next().context("--results needs a value")?)),
+            "--out" => out = Some(PathBuf::from(iter.next().context("--out needs a value")?)),
             "-h" | "--help" => {
                 eprintln!("{}", HELP);
                 std::process::exit(0);
@@ -126,96 +26,170 @@ fn main() -> Result<()> {
             other => bail!("unknown arg: {other}"),
         }
     }
-
-    let mut input = if let Some(dir) = from_dir {
-        load_dir(&dir)?
-    } else if !pairs.is_empty() {
-        let mut combined = ReconInput::default();
-        for (fw, p) in &pairs {
-            let single = load_explicit(fw, p)?;
-            combined.scuba.extend(single.scuba);
-            combined.cis.extend(single.cis);
-            combined.nist.extend(single.nist);
-            combined.zdr.extend(single.zdr);
-            combined.gdpr.extend(single.gdpr);
-            combined.trivy.extend(single.trivy);
-            combined.lynis.extend(single.lynis);
-            combined.debscan.extend(single.debscan);
-        }
-        combined
-    } else {
-        bail!("need either --from <DIR> or one or more --framework <FW> --report <PATH> pairs");
-    };
-
-    // Build a reverse index: id -> list of (framework, control).
-    // The CVE id from trivy/debscan is the cross-link key; the NIST family
-    // (e.g. "RA-5" for vuln monitoring) is the second cross-link.
-    let mut by_id: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
-    for c in &input.scuba {
-        by_id.entry(c.id.clone()).or_default().push(("scuba".into(), c.id.clone()));
+    if results.is_empty() {
+        bail!("need at least one --results <PATH>");
     }
-    for c in &input.cis {
-        by_id.entry(c.id.clone()).or_default().push(("cis".into(), c.id.clone()));
-    }
-    for c in &input.nist {
-        by_id.entry(c.id.clone()).or_default().push(("nist".into(), c.id.clone()));
-    }
-    for r in &input.zdr {
-        by_id.entry(r.id.clone()).or_default().push(("zdr".into(), r.id.clone()));
-    }
-    for a in &input.gdpr {
-        by_id.entry(a.article.clone()).or_default().push(("gdpr".into(), a.article.clone()));
-    }
-    for t in &input.trivy {
-        by_id.entry(t.cve.clone()).or_default().push(("trivy".into(), t.cve.clone()));
-        // Cross-link to NIST RA-5 (vulnerability monitoring)
-        by_id.entry("RA-5".into()).or_default().push(("nist".into(), "RA-5".into()));
-    }
-    for l in &input.lynis {
-        by_id.entry(l.test_id.clone()).or_default().push(("lynis".into(), l.test_id.clone()));
-    }
-    for d in &input.debscan {
-        by_id.entry(d.cve.clone()).or_default().push(("debscan".into(), d.cve.clone()));
-        by_id.entry("RA-5".into()).or_default().push(("nist".into(), "RA-5".into()));
-        by_id.entry("SI-2".into()).or_default().push(("nist".into(), "SI-2".into()));
-    }
-
-    let mut unlinked = 0u32;
-    for (id, links) in &by_id {
-        if links.is_empty() {
-            unlinked += 1;
-        }
-        let record = json!({
-            "id": id,
-            "links": links.iter().map(|(fw, ctl)| json!({"framework": fw, "control": ctl})).collect::<Vec<_>>(),
-            "status": if links.is_empty() { "unlinked" } else { "linked" },
-        });
-        println!("{}", serde_json::to_string(&record)?);
-    }
-
-    // A scanner finding with no link to any framework control is "unlinked" —
-    // the operator should add a control. Exit non-zero so a CI gate catches it.
-    if unlinked > 0 {
-        std::process::exit(1);
-    }
-    Ok(())
+    let out = out.context("--out is required")?;
+    Ok((catalog, results, out))
 }
 
-const HELP: &str = "sangsec-recon — multi-source compliance reconciliation CLI
+const HELP: &str = "sangsec-recon — OSCAL multi-source reconciliation
 
 USAGE:
-    sangsec-recon --from <DIR>
-    sangsec-recon --framework <FW> --report <PATH> [--framework <FW> --report <PATH> ...]
+    sangsec-recon [--catalog <CATALOG.json>] --results <AR.json> [--results <AR.json> ...] --out <MERGED.json>
 
-OPTIONS:
-    --from <DIR>            Load all reports from DIR (filenames map to framework:
-                              scuba.yaml, cis.yaml, nist.json, zdr.tsv, gdpr.tsv,
-                              trivy.json, lynis.txt, debscan.txt)
-    --framework <FW>        Explicit framework: scuba|cis|nist|zdr|gdpr|trivy|lynis|debscan
-    --report <PATH>         Report file for the previous --framework
-    -h, --help              Show this help
-
-OUTPUT:
-    JSON Lines to stdout, one record per id:
-      {id, links: [{framework, control}], status: linked|unlinked}
+EXIT:
+    0  all observations linked to a control
+    1  some observations unlinked
+    2  parse error
 ";
+
+fn main() -> Result<()> {
+    let (catalog_path, results_paths, out_path) = parse_args()?;
+
+    // Load all ARs.
+    let mut all_observations: Vec<Observation> = Vec::new();
+    for p in &results_paths {
+        let s = fs::read_to_string(p).with_context(|| format!("read {}", p.display()))?;
+        let ar = parse_assessment_results(&s)
+            .with_context(|| format!("parse {}", p.display()))?;
+        for r in ar.results {
+            all_observations.extend(r.observations);
+        }
+    }
+    // Unlinked count: any observation whose control_ids is empty
+    // (the substring fallback inside link_observations_to_controls only runs
+    // when a catalog is provided; without a catalog all are unlinked).
+    let unlinked_count = all_observations
+        .iter()
+        .filter(|o| o.control_ids.is_empty())
+        .count();
+
+    // Load the optional catalog.
+    let catalog_opt: Option<Catalog> = if let Some(p) = catalog_path {
+        let s = fs::read_to_string(&p).with_context(|| format!("read catalog {}", p.display()))?;
+        Some(parse_catalog(&s).with_context(|| format!("parse catalog {}", p.display()))?)
+    } else {
+        None
+    };
+
+    // Cross-link.
+    let merged: AssessmentResults = match &catalog_opt {
+        Some(cat) => link_observations_to_controls(&all_observations, cat),
+        None => {
+            let now = "1970-01-01T00:00:00Z".to_string();
+            AssessmentResults {
+                uuid: format!("recon-{:x}", hash_str(&format!("{:?}", all_observations.len()))),
+                metadata: sangsec::Metadata {
+                    title: "sangsec recon (no catalog)".to_string(),
+                    last_modified: now.clone(),
+                    version: "0.1.0".to_string(),
+                    oscal_version: "1.1.2".to_string(),
+                },
+                import_ap: None,
+                results: vec![OscalResult {
+                    uuid: "recon-1".to_string(),
+                    title: "merged findings (unlinked — no catalog provided)".to_string(),
+                    description: format!(
+                        "{} observations merged from {} AR(s)",
+                        all_observations.len(),
+                        results_paths.len()
+                    ),
+                    start: now.clone(),
+                    end: now.clone(),
+                    reviewed_controls: vec![],
+                    observations: all_observations,
+                    findings: vec![],
+                }],
+            }
+        }
+    };
+
+    // Emit JSON.
+    let json = serde_json::to_string_pretty(&ar_to_json(&merged))?;
+    fs::write(&out_path, &json).with_context(|| format!("write {}", out_path.display()))?;
+
+    eprintln!(
+        "sangsec-recon: {} AR(s) -> {} ({} observation(s), {} unlinked)",
+        results_paths.len(),
+        out_path.display(),
+        merged.results.iter().map(|r| r.observations.len()).sum::<usize>(),
+        unlinked_count
+    );
+
+    if unlinked_count == 0 {
+        Ok(())
+    } else {
+        std::process::exit(1);
+    }
+}
+
+fn hash_str(s: &str) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in s.bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+fn ar_to_json(ar: &AssessmentResults) -> serde_json::Value {
+    let results: Vec<serde_json::Value> = ar.results.iter().map(|r| {
+        let observations: Vec<serde_json::Value> = r.observations.iter().map(|o| observation_to_json(o)).collect();
+        let reviewed_controls: Vec<serde_json::Value> = r.reviewed_controls.iter().map(|c| {
+            serde_json::json!({"control-id": c.control_id})
+        }).collect();
+        serde_json::json!({
+            "uuid": r.uuid,
+            "title": r.title,
+            "description": r.description,
+            "start": r.start,
+            "end": r.end,
+            "reviewed-controls": reviewed_controls,
+            "observations": observations,
+        })
+    }).collect();
+    serde_json::json!({
+        "assessment-results": {
+            "uuid": ar.uuid,
+            "metadata": {
+                "title": ar.metadata.title,
+                "last-modified": ar.metadata.last_modified,
+                "version": ar.metadata.version,
+                "oscal-version": ar.metadata.oscal_version,
+            },
+            "results": results,
+        }
+    })
+}
+
+fn observation_to_json(o: &Observation) -> serde_json::Value {
+    let mut props = vec![];
+    for c in &o.control_ids {
+        props.push(serde_json::json!({"name": "sangsec-control-ids", "value": c}));
+    }
+    let methods: Vec<serde_json::Value> = o.methods.iter().map(|m| {
+        serde_json::json!({"name": "value", "value": m})
+    }).collect();
+    let types: Vec<serde_json::Value> = o.types.iter().map(|t| {
+        serde_json::json!({"name": "value", "value": t})
+    }).collect();
+    let subjects: Vec<serde_json::Value> = o.subjects.iter().map(|s| {
+        serde_json::json!({"type": s.subject_type, "subject-uuid": s.subject_uuid})
+    }).collect();
+    let evidence: Vec<serde_json::Value> = o.relevant_evidence.iter().map(|e| {
+        serde_json::json!({"description": e.description, "href": e.href})
+    }).collect();
+    serde_json::json!({
+        "uuid": o.uuid,
+        "title": o.title,
+        "description": o.description,
+        "methods": methods,
+        "types": types,
+        "subjects": subjects,
+        "relevant-evidence": evidence,
+        "collected": o.collected,
+        "expires": o.expires,
+        "props": props,
+    })
+}

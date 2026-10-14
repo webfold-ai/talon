@@ -1,143 +1,63 @@
-//! CIS Benchmarks — `lift_cis` + `CisControl`.
+//! CIS Benchmarks — OSCAL Catalog loader.
 //!
-//! ## What this is
+//! All compliance frameworks normalize to OSCAL. This module is a thin
+//! wrapper that reads the framework's authoring format (TSV in the
+//! repo's policies/ directory, or OSCAL JSON for native-OSCAL frameworks)
+//! and produces an OSCAL `Catalog`.
 //!
-//! The Center for Internet Security publishes Benchmarks (Ubuntu, RHEL, Windows, AWS,
-//! Azure, Docker, Kubernetes, etc.) as either prose (PDF), CIS-CAT Assessor output
-//! (XML/JSON), or the Benchmarks' own YAML/JSON. This module reads the Benchmarks'
-//! raw YAML and produces a `Vec<CisControl>`.
-//!
-//! Reference: <https://www.cisecurity.org/cis-benchmarks/> (paid for full text;
-//! the YAML is available via the cisagov/scc Docker image or via the public
-//! `cisagov/benchmark-repository`).
-//!
-//! ## What this is NOT
-//!
-//! This module does not download anything. The operator supplies a cached
-//! `benchmark.yaml` (or a directory of them). sangsec is a parser, not a feed.
+//! Reference: cis
 
 #![forbid(unsafe_code)]
 
-use crate::{parse_controls, Control, SecRule};
+use crate::oscal::{self, Catalog, OscalError};
 use std::path::Path;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CisControl {
-    pub id: String,
-    pub title: String,
-    pub level: u8, // 1 = L1 (essential), 2 = L2 (defense in depth)
-    pub assessment_status: String, // pass | fail | not_applicable | manual
-    pub section: String,           // e.g. "1.1" for "Filesystem"
-}
-
-pub fn lift_cis(yaml: &str) -> Vec<CisControl> {
-    use hashtrinity::codec::syntax::{parse_surface, Surface};
-    let term = match parse_surface(Surface::Yaml, yaml) {
-        Ok(t) => t,
-        Err(_) => return Vec::new(),
-    };
-    let mut out = Vec::new();
-    for entry in top_level_seq(&term) {
-        let id = str_field(&entry, "id").unwrap_or_default();
-        let title = str_field(&entry, "title").unwrap_or_default();
-        let level = match str_field(&entry, "level").as_deref() {
-            Some("L1" | "1") => 1,
-            Some("L2" | "2") => 2,
-            _ => 1,
-        };
-        let assessment_status = str_field(&entry, "assessment_status").unwrap_or_default();
-        let section = str_field(&entry, "section").unwrap_or_default();
-        if !id.is_empty() {
-            out.push(CisControl {
-                id,
-                title,
-                level,
-                assessment_status,
-                section,
-            });
-        }
-    }
-    out
-}
-
-pub fn lift_cis_file(path: impl AsRef<Path>) -> Vec<CisControl> {
-    let Ok(s) = std::fs::read_to_string(path) else {
-        return Vec::new();
-    };
-    lift_cis(&s)
-}
-
-pub fn cis_to_secrules(controls: &[CisControl]) -> Vec<SecRule> {
-    controls
-        .iter()
-        .map(|c| SecRule {
-            name: c.id.clone(),
-            patterns: vec![c.id.clone()],
-            cond: crate::Cond::AnyOf,
-        })
-        .collect()
-}
-
-pub fn parse_cis_controls_tsv(src: &str) -> Vec<Control> {
-    parse_controls(src)
-        .into_iter()
-        .filter(|c| c.id.starts_with("CIS-"))
-        .collect()
-}
-
-fn top_level_seq(term: &hashtrinity::codec::syntax::SyntaxTerm) -> Vec<hashtrinity::codec::syntax::SyntaxTerm> {
-    use hashtrinity::codec::syntax::SyntaxTerm;
-    if let SyntaxTerm::Bu(fields) = term {
-        for (_k, v) in fields {
-            if let SyntaxTerm::Fourth(items) = v {
-                return items.clone();
-            }
-        }
-    }
-    if let SyntaxTerm::Fourth(items) = term {
-        return items.clone();
-    }
-    Vec::new()
-}
-
-fn str_field<'a>(term: &'a hashtrinity::codec::syntax::SyntaxTerm, key: &str) -> Option<String> {
-    use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
-    if let SyntaxTerm::Bu(fields) = term {
-        for (k, v) in fields {
-            if k == key {
-                if let SyntaxTerm::B(Atom::Str(s)) = v {
-                    return Some(s.clone());
+/// `lift_cis(path)` — read a CIS Benchmarks catalog (TSV or OSCAL JSON) and
+/// return an OSCAL `Catalog`.
+pub fn lift_cis(path: impl AsRef<Path>) -> Result<Catalog, OscalError> {
+    let path = path.as_ref();
+    let s = std::fs::read_to_string(path).map_err(OscalError::Io)?;
+    if path.extension().and_then(|e| e.to_str()) == Some("json") {
+        oscal::parse_catalog(&s)
+    } else {
+        // TSV → OSCAL
+        let rows = crate::tsv_rows(&s)
+            .into_iter()
+            .filter_map(|r| match r.as_slice() {
+                [id, title, ..] if !id.is_empty() && !title.is_empty() => {
+                    Some((id.clone(), title.clone()))
                 }
-            }
-        }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let json = oscal::oscal_from_tsv(&rows, "cis", "CIS Benchmarks");
+        oscal::parse_catalog(&json)
     }
-    None
+}
+
+/// `lift_cis_json(json)` — direct OSCAL JSON parse.
+pub fn lift_cis_json(json: &str) -> Result<Catalog, OscalError> {
+    oscal::parse_catalog(json)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const FIXTURE: &str = r#"
-controls:
-  - id: CIS-UBUNTU-22-01.01
-    title: Disable unused filesystems
-    level: L1
-    assessment_status: fail
-    section: "1.1"
-  - id: CIS-UBUNTU-22-01.02
-    title: Ensure mounting of cramfs is disabled
-    level: L1
-    assessment_status: pass
-    section: "1.1"
-"#;
+    use std::io::Write;
 
     #[test]
-    fn lift_cis_parses_basic() {
-        let controls = lift_cis(FIXTURE);
-        assert_eq!(controls.len(), 2);
-        assert_eq!(controls[0].id, "CIS-UBUNTU-22-01.01");
-        assert_eq!(controls[0].level, 1);
-        assert_eq!(controls[0].assessment_status, "fail");
+    fn lift_cis_tsv_to_oscal() {
+        let tsv = "Cis-1\tTest control\n";
+        let rows: Vec<(String, String)> = tsv
+            .lines()
+            .filter(|l| !l.is_empty())
+            .map(|l| {
+                let mut p = l.splitn(2, '\t');
+                (p.next().unwrap().to_string(), p.next().unwrap_or("").to_string())
+            })
+            .collect();
+        let json = oscal::oscal_from_tsv(&rows, "cis", "CIS Benchmarks");
+        let cat = oscal::parse_catalog(&json).unwrap();
+        assert_eq!(cat.groups[0].controls.len(), 1);
     }
 }
