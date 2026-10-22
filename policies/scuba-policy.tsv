@@ -1,0 +1,12 @@
+# scuba-policy.tsv
+# Maps finding patterns to ScuBA control ids + effect.
+# Pattern: regex/substring in the artifact. Control: SCUBA-* id. Effect: violates | satisfies.
+
+audit.*log.*search.*disabled	SCUBA-M365-AM-1	violates
+audit.*log.*search.*enabled	SCUBA-M365-AM-1	satisfies
+audit.*log.*retention.*<.*90	SCUBA-M365-AM-2	violates
+external.*share.*expire.*disabled	SCUBA-M365-EX-O1	violates
+dlp.*disabled	SCUBA-M365-DM-1	violates
+mfa.*admin.*disabled	SCUBA-M365-AA-1	violates
+mfa.*user.*disabled	SCUBA-M365-AA-2	violates
+vuln.*scan.*not.*run	SCUBA-M365-VULN-1	violates

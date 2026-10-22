@@ -1,0 +1,12 @@
+# zdr-controls.tsv
+# Zero Data Retention (ZDR) — Ptyktos-internal LLM tier policy.
+# Each row is a hard rule: the absence of an evidence finding is a violation.
+
+ZDR-LOG-1	No prompt/response logging in LLM tier
+ZDR-LOG-2	No session retention past request boundary
+ZDR-TRN-1	No fine-tune or embedding on customer data
+ZDR-TRN-2	No customer data sent to upstream providers
+ZDR-RTM-1	Retain zero customer PII past session
+ZDR-RTM-2	Strip metadata on response
+ZDR-EXT-1	No browser-side persistence (cookies, localStorage, indexedDB)
+ZDR-EXT-2	No cross-context leakage (no auth tokens in URLs, no referrer headers)

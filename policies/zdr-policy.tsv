@@ -1,0 +1,23 @@
+# zdr-policy.tsv
+# ZDR has no positive findings — the absence of any of the above is a violation.
+# This policy is used by sangsec-comply --framework zdr to map runtime
+# evidence strings (e.g. "we log prompts" or "we have a fine-tune pipeline") to
+# the rule they violate.
+
+log.*prompt	ZDR-LOG-1	violates
+log.*response	ZDR-LOG-1	violates
+retain.*session.*past.*request	ZDR-LOG-2	violates
+fine.*tune.*customer	ZDR-TRN-1	violates
+embedding.*customer	ZDR-TRN-1	violates
+cross.*provider.*customer.*data	ZDR-TRN-2	violates
+store.*pii.*past.*session	ZDR-RTM-1	violates
+cookie.*set.*on.*llm	ZDR-EXT-1	violates
+localStorage.*set.*on.*llm	ZDR-EXT-1	violates
+auth.*token.*in.*url	ZDR-EXT-2	violates
+no.*log.*prompt	ZDR-LOG-1	satisfies
+no.*log.*response	ZDR-LOG-1	satisfies
+no.*retain.*session	ZDR-LOG-2	satisfies
+no.*fine.*tune.*customer	ZDR-TRN-1	satisfies
+no.*store.*pii.*past.*session	ZDR-RTM-1	satisfies
+no.*cookie.*on.*llm	ZDR-EXT-1	satisfies
+no.*auth.*token.*in.*url	ZDR-EXT-2	satisfies

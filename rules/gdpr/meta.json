@@ -1,0 +1,8 @@
+{
+  "framework": "GDPR (General Data Protection Regulation)",
+  "source": "https://eur-lex.europa.eu/eli/reg/2016/679/oj",
+  "license": "public domain (EU regulation)",
+  "last_updated": "2026-10-15",
+  "control_count": 43,
+  "starter_controls": ["Art-5", "Art-6", "Art-7", "Art-9", "Art-12", "Art-15", "Art-16", "Art-17", "Art-18", "Art-20", "Art-21", "Art-25", "Art-30", "Art-32", "Art-33", "Art-35", "Art-37"]
+}

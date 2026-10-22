@@ -1,0 +1,8 @@
+{
+  "framework": "CISA SCuBA (Secure Cloud Business Applications)",
+  "source": "https://github.com/cisagov/ScuBA",
+  "license": "public domain (US government work)",
+  "last_updated": "2026-10-15",
+  "control_count": 11,
+  "starter_controls": ["SCUBA-M365-AM-1", "SCUBA-M365-AM-2", "SCUBA-M365-AA-1", "SCUBA-M365-AA-2", "SCUBA-M365-DM-1", "SCUBA-M365-VULN-1"]
+}

@@ -1,0 +1,19 @@
+# cis-controls.tsv
+# CIS Benchmarks for Ubuntu 22.04 — L1 (essential) + L2 (defense in depth).
+# Source: https://www.cisecurity.org/benchmark/ubuntu_linux (paid for full text; YAML
+# is in the cisagov/scc Docker image or cisagov/benchmark-repository).
+# Format: <id><TAB><title>
+
+CIS-UBUNTU-22-01.01	Disable unused filesystems
+CIS-UBUNTU-22-01.02	Ensure mounting of cramfs is disabled
+CIS-UBUNTU-22-01.03	Ensure mounting of freevxfs is disabled
+CIS-UBUNTU-22-01.04	Ensure mounting of jffs2 is disabled
+CIS-UBUNTU-22-01.05	Ensure mounting of hfs is disabled
+CIS-UBUNTU-22-01.06	Ensure mounting of hfsplus is disabled
+CIS-UBUNTU-22-01.07	Ensure mounting of squashfs is disabled
+CIS-UBUNTU-22-01.08	Ensure mounting of udf is disabled
+CIS-UBUNTU-22-02.01	Ensure systemd service manager is in use
+CIS-UBUNTU-22-02.02	Ensure systemd is the default service manager
+CIS-UBUNTU-22-03.01	Ensure bootloader password is set
+CIS-UBUNTU-22-04.01	Ensure permissions on bootloader config are configured
+CIS-UBUNTU-22-05.01	Ensure address space layout randomization (ASLR) is enabled

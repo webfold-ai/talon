@@ -1,0 +1,8 @@
+{
+  "framework": "CIS Benchmarks",
+  "source": "https://www.cisecurity.org/cis-benchmarks/ (YAML in cisagov/scc + cisagov/benchmark-repository)",
+  "license": "CISBenchmarks EULA (paid for full text; the YAML distribution in cisagov is open source)",
+  "last_updated": "2026-10-15",
+  "control_count": 13,
+  "starter_controls": ["CIS-UBUNTU-22-01.01", "CIS-UBUNTU-22-01.02", "CIS-UBUNTU-22-05.01"]
+}

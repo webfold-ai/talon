@@ -1,0 +1,21 @@
+# nist-controls.tsv
+# NIST 800-53 Rev. 5 controls — Access Control, Risk Assessment, System Integrity subset.
+# Source: https://csrc.nist.gov/projects/risk-management/sp800-53-controls/release-search
+# Format: <id><TAB><title>
+
+AC-2	Account Management
+AC-3	Access Enforcement
+AC-6	Least Privilege
+AU-2	Event Logging
+AU-6	Audit Review Analysis and Reporting
+CA-7	Continuous Monitoring
+CM-2	Baseline Configuration
+CM-6	Configuration Settings
+IA-2	Identification and Authentication (Users)
+IA-5	Authenticator Management
+RA-5	Vulnerability Monitoring and Scanning
+SC-7	Boundary Protection
+SC-8	Transmission Confidentiality and Integrity
+SI-2	Flaw Remediation
+SI-3	Malicious Code Protection
+SI-4	Information System Monitoring
