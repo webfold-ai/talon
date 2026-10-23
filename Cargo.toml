@@ -10,7 +10,7 @@ categories = ["command-line-utilities"]
 [dependencies]
 anyhow = "1"
 # subsumed into hashtrinity::crypto
-hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "8de00eff38d3ffa5393190c2358a9e54dac5bc2f", features = ["codec"] }
+hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "92a88636ab0e59ffe366ace07c019cd1f35a0bfa", features = ["codec"] }
 modelfold = { git = "https://github.com/Ptyktos/modelfold" }
 # TIM-SPEC.md T4: advisory-only SOC-dashboard category label for EDR findings
 # (see `edr_pass`/`EdrFinding::soc_category`). The `verdict` crate (formerly
