@@ -12,7 +12,7 @@ sangsec has not been published to a package registry. Security fixes land on `ma
 
 Do not open a public issue or pull request for a security problem.
 
-Report privately through GitHub's private vulnerability reporting:
+Report privately through GitHub's private vulnerability reporting, or email the security team at security@twn.systems:
 <https://github.com/Ptyktos/sangsec/security/advisories/new>
 
 Include:

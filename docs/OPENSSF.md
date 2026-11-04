@@ -34,8 +34,7 @@ required status check is `Rust checks`, which matches the CI job name in `ci.yml
 Status: **not applied.** Applying it changes repository settings and gates every merge, so
 it is a deliberate maintainer action. Before applying, two things must be true:
 
-1. `CODEOWNERS` lists two or more real human owners. It currently has the placeholders
-   `@OWNER-1 @OWNER-2` (TODO).
+1. `CODEOWNERS` lists two or more real human owners: `@twn-lloyd @yokoszn`.
 2. `Cargo.lock` is committed and `Rust checks` passes on `main`.
 
 ## caretaker integration
@@ -63,7 +62,7 @@ Once the badge is registered, add its ID to the README. Do not invent one.
 
 ## Open items (owner decisions)
 
-- [ ] **TODO(owners):** replace `@OWNER-1 @OWNER-2` in `.github/CODEOWNERS`.
+- [x] Owners set: `@twn-lloyd @yokoszn` in `.github/CODEOWNERS`.
 - [ ] Commit `Cargo.lock` (needs the git dependencies reachable).
 - [ ] Pin `modelfold` and `verdict` by full commit SHA.
 - [ ] Digest-pin the Dockerfile base images.
