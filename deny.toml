@@ -1,0 +1,55 @@
+# cargo-deny policy for sangsec. Run from the repo root:
+#   cargo deny check advisories bans licenses sources
+# CI: .github/workflows/supply-chain.yml.
+
+[graph]
+all-features = false
+
+[advisories]
+version = 2
+yanked = "warn"
+ignore = []
+
+[licenses]
+version = 2
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.8
+# indymilter (GPL-3.0-or-later) is only reachable through the optional `milter` feature
+# (talon). `graph.all-features = false` keeps it out of the default check. Before a public
+# release this must be resolved (drop the feature, relicense, or accept GPL for talon only).
+exceptions = [
+    { allow = ["GPL-3.0-or-later"], crate = "indymilter" },
+]
+
+[licenses.private]
+ignore = false
+registries = []
+
+[bans]
+multiple-versions = "warn"
+wildcards = "warn"
+highlight = "all"
+allow = []
+deny = []
+skip = []
+skip-tree = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = [
+    "https://github.com/Ptyktos/hashtrinity",
+    "https://github.com/Ptyktos/modelfold",
+    "https://github.com/Ptyktos/verdict",
+]

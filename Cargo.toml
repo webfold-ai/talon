@@ -6,11 +6,15 @@ license = "MIT OR Apache-2.0"
 description = "SangSec.lean ported to native Rust, no Lean/`sang` runtime dependency: one SecRule form for YARA/Sigma/Wazuh/Semgrep detection (DETECT), plus OBSERVE/ENFORCE/COMPLY/EDR/SEAL/LAW/LINT. Shared by talon, opsfold, and syndesi so the same rule-firing logic exists exactly once. Includes the talon mail-security MILTER adapter."
 keywords = ["security", "yara", "sigma", "detection", "trinity"]
 categories = ["command-line-utilities"]
+repository = "https://github.com/Ptyktos/sangsec"
+readme = "README.md"
 
 [dependencies]
 anyhow = "1"
 # subsumed into hashtrinity::crypto
 hashtrinity = { git = "https://github.com/Ptyktos/hashtrinity", rev = "8de00eff38d3ffa5393190c2358a9e54dac5bc2f", features = ["codec"] }
+# TODO(pin): unpinned git dependency. Pin with: git ls-remote https://github.com/Ptyktos/modelfold HEAD
+# then set rev = "<full sha>" here (not done: repo unreachable from the release-prep session).
 modelfold = { git = "https://github.com/Ptyktos/modelfold" }
 # TIM-SPEC.md T4: advisory-only SOC-dashboard category label for EDR findings
 # (see `edr_pass`/`EdrFinding::soc_category`). The `verdict` crate (formerly
@@ -18,6 +22,8 @@ modelfold = { git = "https://github.com/Ptyktos/modelfold" }
 # as this crate, so modelfold compiles once; `verdict`'s public API
 # (`Choice`/`Engine`/`Verdict`/`Example`/`Error`) never leaks a `modelfold` type
 # regardless.
+# TODO(pin): unpinned git dependency. Pin with: git ls-remote https://github.com/Ptyktos/verdict HEAD
+# then set rev = "<full sha>" here (not done: repo unreachable from the release-prep session).
 verdict = { git = "https://github.com/Ptyktos/verdict" }
 tracing = "0.1"
 regex = "1"

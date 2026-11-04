@@ -21,6 +21,7 @@
 //! divergent ones — the CLI/wire-only code (arg parsing, `println!` reporting) stays in talon;
 //! everything here is a pure library: deterministic functions over data, no I/O side effects
 //! except the explicit file/db operations each function's name says it does.
+#![forbid(unsafe_code)]
 
 pub mod agentsec;
 pub mod evtx;

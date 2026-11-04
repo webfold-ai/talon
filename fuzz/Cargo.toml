@@ -1,0 +1,44 @@
+[package]
+name = "sangsec-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+sangsec = { path = ".." }
+
+# Own workspace root so cargo does not walk up into the sangsec package.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "fuzz_warc"
+path = "fuzz_targets/fuzz_warc.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_har"
+path = "fuzz_targets/fuzz_har.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_evtx"
+path = "fuzz_targets/fuzz_evtx.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_secrule"
+path = "fuzz_targets/fuzz_secrule.rs"
+test = false
+doc = false
+bench = false
