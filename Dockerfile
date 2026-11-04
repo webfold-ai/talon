@@ -27,11 +27,20 @@ ARG TARGET=x86_64-unknown-linux-musl
 # ----------------------------------------------------------------------------
 FROM ${RUST_BUILDER_IMAGE} AS builder
 
+# ARGs declared before the first FROM are only visible to FROM. Redeclare
+# the ones this stage uses, or they expand to empty strings below.
+ARG BINARY
+ARG FEATURES
+ARG TARGET
+
 # sangsec's heavy native chain is hashtrinity + modelfold + verdict
 # (each vendored pure-Rust, but they pull in rand/rayon/etc. that
 # emit code under `cfg` flags we don't want to chase on Alpine).
 # Static openssl is for the `ring` musl build path even though
 # sangsec itself doesn't depend on ring — downstream consumers do.
+# Alpine package versions are left floating so the builder picks up security
+# fixes between rust:*-alpine releases; pinning them would break on each one.
+# hadolint ignore=DL3018
 RUN apk add --no-cache \
         build-base \
         pkgconfig \
@@ -51,8 +60,8 @@ ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc
 COPY Cargo.toml Cargo.lock ./
 RUN mkdir -p src/bin && echo 'fn main(){}' > src/lib.rs && \
     echo 'fn main(){}' > src/bin/talon.rs && \
-    cargo build --release --target ${TARGET} --locked && \
-    rm -rf src target/${TARGET}/release/deps/sangsec*
+    cargo build --release --target "${TARGET}" --locked && \
+    rm -rf src "target/${TARGET}/release/deps/sangsec"*
 
 # Real source.
 COPY . .
@@ -62,18 +71,21 @@ COPY . .
 # invoke the optional talon bin with the milter feature when
 # BINARY=talon, otherwise skip the bin step.
 RUN if [ "${BINARY}" = "talon" ]; then \
-        cargo build --release --target ${TARGET} --locked \
+        cargo build --release --target "${TARGET}" --locked \
             --features "${FEATURES:-milter}" --bin talon && \
-        cp target/${TARGET}/release/talon /usr/local/bin/talon && \
+        cp "target/${TARGET}/release/talon" /usr/local/bin/talon && \
         strip /usr/local/bin/talon; \
     fi
 
 # SBOM (always emitted for the lib so the image has an attestation
 # regardless of which bin is built).
 RUN cargo install --locked cargo-cyclonedx --no-default-features || true
-RUN if command -v cargo-cyclonedx >/dev/null; then \
+# The share dir must exist even when the SBOM step is skipped, so the runtime
+# COPY below always has a source.
+RUN mkdir -p /usr/local/share && \
+    if command -v cargo-cyclonedx >/dev/null; then \
         cargo cyclonedx --format json \
-            --target ${TARGET} \
+            --target "${TARGET}" \
             --override-filename "/usr/local/share/${BINARY}.cdx.json" || true; \
     fi
 
@@ -82,14 +94,17 @@ RUN if command -v cargo-cyclonedx >/dev/null; then \
 # ----------------------------------------------------------------------------
 FROM ${RUNTIME_IMAGE} AS runtime
 
+ARG BINARY
+
+# hadolint ignore=DL3018
 RUN apk add --no-cache \
         ca-certificates \
         tzdata \
         libgcc \
     && update-ca-certificates
 
-COPY --from=builder /usr/local/bin/${BINARY} /usr/local/bin/ 2>/dev/null || true
-COPY --from=builder /usr/local/share/*.cdx.json /usr/local/share/ 2>/dev/null || true
+COPY --from=builder /usr/local/bin/${BINARY} /usr/local/bin/
+COPY --from=builder /usr/local/share/ /usr/local/share/
 
 RUN addgroup -g 65532 sangsec 2>/dev/null || true; \
     adduser -u 65532 -G sangsec -s /sbin/nologin -D sangsec 2>/dev/null || true
