@@ -1,0 +1,4 @@
+# Code ownership for the required code-owner review on the default-branch ruleset.
+# TODO(owners): replace the placeholders with two or more real human owners before enabling
+# the ruleset. Bot accounts must not appear here.
+*       @OWNER-1 @OWNER-2
