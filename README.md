@@ -81,8 +81,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.
 
 ## Licence
 
-Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option, subject to
-the `talon` note above.
+Licensed under [Apache-2.0](LICENSE), subject to the `talon` note above.
 
 ## History
 
