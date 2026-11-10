@@ -2,7 +2,7 @@
 name = "sangsec"
 version = "0.1.0"
 edition = "2021"
-license = "MIT OR Apache-2.0"
+license = "Apache-2.0"
 description = "SangSec.lean ported to native Rust, no Lean/`sang` runtime dependency: one SecRule form for YARA/Sigma/Wazuh/Semgrep detection (DETECT), plus OBSERVE/ENFORCE/COMPLY/EDR/SEAL/LAW/LINT. Shared by talon, opsfold, and syndesi so the same rule-firing logic exists exactly once. Includes the talon mail-security MILTER adapter."
 keywords = ["security", "yara", "sigma", "detection", "trinity"]
 categories = ["command-line-utilities"]
