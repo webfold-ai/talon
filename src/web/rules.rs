@@ -440,11 +440,10 @@ fn parse_rule(r: &Value) -> Result<Rule> {
             (
                 Check::Patterns(pattern_check(
                     check_v,
-                    vec![SecRule {
-                        name: id.clone(),
-                        patterns,
-                        cond,
-                    }],
+                    // `SecRule::new`, not a struct literal: a literal breaks every time the struct gains a
+                    // field (it did: `severity`, `severity_unmapped`). A hand-written secrule check
+                    // declares no severity, which is what `new` records.
+                    vec![SecRule::new(id.clone(), patterns, cond)],
                     &id,
                 )?),
                 "secrule".to_string(),
