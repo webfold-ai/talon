@@ -321,7 +321,7 @@ out-of-memory kill. Symlinks are never followed in directory mode.
   `br`/`zstd` content-encoded bodies are not decoded; the summary names how many were skipped.
   WARC `request` records are ignored, so request headers (and thus CORS reflection) come from HAR
   only.
-* **Custom `--rules`** are matched against bodies only; the matching engine (`hashtrinity::tregex`)
+* **Custom `--rules`** are matched against bodies only; the matching engine (`apeiron::map::hashtrinity::tregex`)
   supports a regex subset (no groups or backreferences), so complex regexes may silently never
   match.
 * **Not a replacement** for an authenticated, active scanner or a manual review.
@@ -351,16 +351,3 @@ the build sandbox has no public test site).
   so it isn't a fit for "scan a directory of arbitrary files" without inventing a fake
   field mapping. It remains available for a caller with real structured event logs (see
   `src/evtx.rs` for the EVTX → `(field, value)` path it's designed to consume).
-
-## Build note (GitHub vs GitLab dependencies)
-
-This CLI was implemented and tested on the `feat/scanning-cli` branch's Cargo.toml, which
-points `hashtrinity` and `modelfold` at their `Ptyktos/hashtrinity` and `Ptyktos/modelfold`
-GitHub mirrors (plus a `[patch]` redirecting `modelfold`'s own transitive `hashtrinity`
-dependency to the same GitHub mirror), so the crate builds outside the private
-`gitlab.tas.twn.network` network. **Do not merge that Cargo.toml change into `main`** —
-the canonical dependency source for everyone else remains GitLab; see the inline comments
-in `Cargo.toml` for the full rationale, including a documented pre-existing breakage in
-the private GitLab dependency graph itself (gitlab `hashtrinity@main` currently fails to
-build against gitlab `apeiron@main`: `E0432: no \`Words\` in the root`, reproduced against
-an unmodified clone, unrelated to this CLI).

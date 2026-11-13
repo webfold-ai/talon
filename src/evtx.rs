@@ -4,7 +4,7 @@
 //! regression corpus) doesn't exist in the local Wazuh 5.0.0-beta3 checkout — it moved to a new
 //! C++ engine with no ruleset shipped in-tree. SigmaHQ's own official regression corpus
 //! (`regression_data/`) DOES exist and is real, but ships 100% as raw `.evtx` — Windows Event Log
-//! binary, not text. Nothing in bedrock/hashtrinity/sangsec parses this format (checked directly,
+//! binary, not text. Nothing in wirefold/sangsec parses this format (checked directly,
 //! no hits for evtx/binxml/crc32 anywhere in either crate) — this is the missing primitive, stood
 //! up here rather than treated as a wall.
 //!

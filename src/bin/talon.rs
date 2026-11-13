@@ -21,7 +21,7 @@
 //! See `../README.md` for architecture.
 
 use anyhow::{Context as AnyhowContext, Result};
-use hashtrinity::crypto::md5;
+use apeiron::map::hashtrinity::crypto::md5;
 use indymilter::{Callbacks, Context, Status};
 use mail_parser::MessageParser;
 use regex::bytes::Regex as ByteRegex;
@@ -995,17 +995,17 @@ async fn serve_milter(
 }
 
 // ════════════════════════════════════════════════════════════════════
-// §3a. QUARANTINE DATABASE — fold-native store (hashtrinity::Table + JSON file)
+// §3a. QUARANTINE DATABASE — fold-native store (apeiron::map::hashtrinity::Table + JSON file)
 // ════════════════════════════════════════════════════════════════════
 //
 // Phase 1 of the Sanguine Mail Gateway product roadmap. The metadata store
-// rides the fold substrate — one `hashtrinity::Table` keyed by row id,
+// rides the fold substrate — one `apeiron::map::hashtrinity::Table` keyed by row id,
 // persisted as an atomic JSON rewrite at the same path argument the sqlx
 // version took. No foreign DB, no connection pool: a quarantine store is a
 // table. The body still lives on filesystem at <quarantine-dir>/<ts>-<md5>.eml;
 // this table holds metadata + body_path pointer.
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct QuarantineRow {

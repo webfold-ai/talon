@@ -7,7 +7,7 @@ How sangsec's dependencies, build tooling and CI inputs are controlled, and what
 - **Crates.io.** Versions are pinned by `Cargo.lock`. Builds use `--locked`, so CI fails rather than
   silently resolving new versions. The lockfile is not committed yet (see README).
 - **Git dependencies.** Each must be pinned to a full commit SHA with `rev = "..."`:
-  - `hashtrinity`: pinned (`8de00eff…`).
+  - `apeiron`: pinned (`d0eda322…`); `wirefold`: pinned (`ba9a7128…`). Talon uses neither `hashtrinity` nor its own copy of the map: the codec is wirefold, the table, `tregex` and `md5` are apeiron.
   - `modelfold`: not pinned (TODO in `Cargo.toml`).
   - `verdict`: not pinned (TODO in `Cargo.toml`).
   Every git source must also be listed in `deny.toml` under `[sources] allow-git`. Other git URLs are denied.

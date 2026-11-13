@@ -6,7 +6,7 @@
 //! Run:
 //!   cargo run --release --example clawhub_codebench -p sangsec -- /tmp/clawhub/data/test.jsonl [--order=N]
 
-use hashtrinity::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
+use wirefold::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
 use sangsec::agentsec::{AgentScanner, ClawHubSkill, ScannerConfig, Verdict};
 use std::collections::HashMap;
 use std::fs;
@@ -35,7 +35,7 @@ fn parse_skill(line: &str) -> Option<ClawHubSkill> {
     let md = str_field_val(fields, "skill_md_content").unwrap_or_default();
     let verdict = str_field_val(fields, "clawscan_verdict").unwrap_or_else(|| "clean".to_string());
 
-    // Full markdown bytes — hashtrinity does not decode \uXXXX escapes in JSON
+    // Full markdown bytes — wirefold does not decode \uXXXX escapes in JSON
     // (dropping the backslash: \u591a → u591a), but the corruption is uniform
     // across both classes. The byte model learns discriminative patterns despite
     // the ASCII-only distortion. Bundle files have proper structure when present.

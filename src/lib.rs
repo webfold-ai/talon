@@ -33,7 +33,7 @@ pub mod wazuh_rule;
 pub mod web;
 
 use anyhow::{Context, Result};
-use hashtrinity::codec::syntax::{Atom, SyntaxTerm};
+use wirefold::codec::syntax::{Atom, SyntaxTerm};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -211,7 +211,7 @@ impl SecRule {
 }
 
 /// A pattern matches iff it occurs in the target: substring for a plain literal, or a real regex
-/// match (via `hashtrinity::tregex`, this workspace's own regex engine — never the `regex` crate)
+/// match (via `apeiron::map::hashtrinity::tregex`, this workspace's own regex engine — never the `regex` crate)
 /// for a `/pattern/`-delimited one — the membership face, extended with two conventions this
 /// crate's own sibling `regex_lite` module already uses elsewhere in this ecosystem so a pattern
 /// string's own spelling tells you how it matches, with no side-channel flag needed:
@@ -235,7 +235,7 @@ pub fn hit(target: &str, pat: &str) -> bool {
         } else {
             (body.to_string(), target.to_string())
         };
-        return match hashtrinity::tregex::Regex::new(&body) {
+        return match apeiron::map::hashtrinity::tregex::Regex::new(&body) {
             Ok(re) => re.is_match(target.as_bytes()),
             Err(_) => false,
         };
@@ -619,7 +619,7 @@ fn severity_from_raw(raw: &str) -> (Option<Severity>, Option<String>) {
 
 // ════════════════════════════════════════════════════════════════════
 // UNIVERSAL RULE INGESTION — UniversalEncoding.lean migrated to Rust: ONE parser (any
-// YAML/JSON-shaped rule file → `hashtrinity::codec::syntax::SyntaxTerm`, the Term/universalLift
+// YAML/JSON-shaped rule file → `wirefold::codec::syntax::SyntaxTerm`, the Term/universalLift
 // primitive) + ONE generic structural walk (`lift_rules_from_syntax`) that finds rule-shaped
 // objects and their pattern anchors, driven by a small `RuleSchema` (which field NAMES mean
 // id/pattern — data, never a code path). This is what makes a "drop-in replace" for a new
@@ -925,7 +925,7 @@ fn collect_rules(term: &SyntaxTerm, schema: &RuleSchema, out: &mut Vec<SecRule>)
 /// contains "pattern" (covers `pattern`/`patterns`/`pattern-either`/`pattern-not`/
 /// `metavariable-pattern`), firing on ANY anchor present.
 pub fn lift_semgrep(src: &str) -> Vec<SecRule> {
-    match hashtrinity::codec::syntax::parse_surface(hashtrinity::codec::syntax::Surface::Yaml, src)
+    match wirefold::codec::syntax::parse_surface(wirefold::codec::syntax::Surface::Yaml, src)
     {
         Ok(term) => lift_rules_from_syntax(&term, &RuleSchema::default_security_rule()),
         Err(_) => Vec::new(),
@@ -2184,7 +2184,7 @@ pub fn lint_path(
 // §KV — the local substitute for `Sanguine.Db.kvSet`/`kvReplay` CITATION-EXEMPT: sanguine's unmerged branch `origin/sang-data`
 // (a genuine, narrower store than SangDb's SQL/rel-graph engine: namespaced key→value,
 // matching what `ingest`/`scan`/`edr`/`comply`/`enforce revoke` actually read/write in
-// `SangSec`). The fold-native form: one `hashtrinity::Table` keyed by `(namespace, key)`,
+// `SangSec`). The fold-native form: one `apeiron::map::hashtrinity::Table` keyed by `(namespace, key)`,
 // persisted atomically as `<db>/sangsec.kv.json`. No foreign DB.
 // ════════════════════════════════════════════════════════════════════
 
@@ -2192,13 +2192,13 @@ pub fn lint_path(
 pub type SharedSecDb = Arc<std::sync::Mutex<SecDb>>;
 
 pub struct SecDb {
-    rows: hashtrinity::Table<(String, String), String>,
+    rows: apeiron::map::hashtrinity::Table<(String, String), String>,
     path: PathBuf,
 }
 
 impl SecDb {
     fn load(path: &Path) -> Result<Self> {
-        let mut rows: hashtrinity::Table<(String, String), String> = hashtrinity::Table::new();
+        let mut rows: apeiron::map::hashtrinity::Table<(String, String), String> = apeiron::map::hashtrinity::Table::new();
         if let Ok(bytes) = std::fs::read(path) {
             let all: Vec<(String, String, String)> =
                 serde_json::from_slice(&bytes).context("decoding sec kv store")?;
@@ -2570,8 +2570,8 @@ mod tests {
   match_on:
   - needle: redirect_uri
 "#;
-        let term = hashtrinity::codec::syntax::parse_surface(
-            hashtrinity::codec::syntax::Surface::Yaml,
+        let term = wirefold::codec::syntax::parse_surface(
+            wirefold::codec::syntax::Surface::Yaml,
             src,
         )
         .unwrap();
@@ -2994,8 +2994,8 @@ mod tests {
                 } else if p.extension().is_some_and(|x| x == "yaml" || x == "yml") {
                     *total += 1;
                     let src = std::fs::read_to_string(&p).unwrap_or_default();
-                    if hashtrinity::codec::syntax::parse_surface(
-                        hashtrinity::codec::syntax::Surface::Yaml,
+                    if wirefold::codec::syntax::parse_surface(
+                        wirefold::codec::syntax::Surface::Yaml,
                         &src,
                     )
                     .is_ok()

@@ -1,5 +1,5 @@
 //! Diagnostic — check bundle content parsing too
-use hashtrinity::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
+use wirefold::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
 
 fn str_field_val(fields: &[(String, SyntaxTerm)], key: &str) -> Option<String> {
     fields.iter().find(|(k, _)| k == key).and_then(|(_, v)| {

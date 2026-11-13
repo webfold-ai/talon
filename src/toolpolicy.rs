@@ -26,7 +26,7 @@
 
 #![forbid(unsafe_code)]
 
-use hashtrinity::Table;
+use apeiron::map::hashtrinity::Table;
 
 /// A credential the tool may receive: a reference into a secret store, the env var
 /// to inject it under, and which upstream host it may authenticate against.

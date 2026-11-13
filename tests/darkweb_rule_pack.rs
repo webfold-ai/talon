@@ -8,7 +8,7 @@
 //!      name exactly.
 //!   2. The patterns list contains the regex source for every `$var = /.../`
 //!      literal in the rule's `strings:` block (because `hit()` knows
-//!      how to interpret `/.../` patterns via `hashtrinity::tregex`).
+//!      how to interpret `/.../` patterns via `apeiron::map::hashtrinity::tregex`).
 //!   3. The end-to-end hit/fires path works: `fires(rule, target)` returns
 //!      true iff the target matches at least one pattern.
 //!

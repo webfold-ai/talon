@@ -1,7 +1,7 @@
-//! Diagnostic — verify hashtrinity JSON parser output vs Python json.loads.
+//! Diagnostic — verify wirefold JSON parser output vs Python json.loads.
 //! Run: cargo run --release --example _diag_parse -p sangsec
 
-use hashtrinity::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
+use wirefold::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
 
 fn str_field_val(fields: &[(String, SyntaxTerm)], key: &str) -> Option<String> {
     fields.iter().find(|(k, _)| k == key).and_then(|(_, v)| {

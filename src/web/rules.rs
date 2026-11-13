@@ -559,7 +559,7 @@ pub fn find_spans(target: &str, pat: &str, limit: usize) -> Vec<(usize, usize)> 
         } else {
             body.to_string()
         };
-        return match hashtrinity::tregex::Regex::new(&body) {
+        return match apeiron::map::hashtrinity::tregex::Regex::new(&body) {
             Ok(re) => re
                 .find_iter(hay.as_bytes())
                 .into_iter()

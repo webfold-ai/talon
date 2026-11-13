@@ -49,6 +49,9 @@ unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = [
+    "https://github.com/webfold-ai/apeiron",
+    "https://github.com/webfold-ai/wirefold",
+    # still reached through modelfold and verdict until they move to wirefold + apeiron
     "https://github.com/Ptyktos/hashtrinity",
     "https://github.com/Ptyktos/modelfold",
     "https://github.com/Ptyktos/verdict",

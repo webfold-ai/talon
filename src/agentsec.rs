@@ -611,7 +611,7 @@ impl AgentScanner {
 
 // ── Dataset loading (OpenClaw/ClawHub format) ──────────────────────────────
 
-/// Parse a ClawHub skill bundle from its JSONL representation, using hashtrinity's
+/// Parse a ClawHub skill bundle from its JSONL representation, using wirefold's
 /// JSON parser — the universal term, not serde_json.
 ///
 /// Expected format (one JSON line per skill):
@@ -619,7 +619,7 @@ impl AgentScanner {
 /// {"name":"my-skill","version":"1.0.0","skill_md_b64":"<base64>","bundled":[{"path":"src/main.py","bytes_b64":"<base64>"}],"label":"benign","scanner_evidence":{"virustotal":"clean"}}
 /// ```
 pub fn parse_clawhub_jsonl(line: &str) -> Result<ClawHubSkill, String> {
-    use hashtrinity::codec::syntax::{parse_surface, Surface, SyntaxTerm};
+    use wirefold::codec::syntax::{parse_surface, Surface, SyntaxTerm};
 
     let term =
         parse_surface(Surface::Json, line).map_err(|e| format!("JSON parse error: {}", e.msg))?;
@@ -632,7 +632,7 @@ pub fn parse_clawhub_jsonl(line: &str) -> Result<ClawHubSkill, String> {
     // Helper: extract a string field from Bu
     let str_field = |fields: &[(String, SyntaxTerm)], key: &str| -> Option<String> {
         fields.iter().find(|(k, _)| k == key).and_then(|(_, v)| {
-            if let SyntaxTerm::B(hashtrinity::codec::syntax::Atom::Str(s)) = v {
+            if let SyntaxTerm::B(wirefold::codec::syntax::Atom::Str(s)) = v {
                 Some(s.clone())
             } else {
                 None
@@ -685,7 +685,7 @@ pub fn parse_clawhub_jsonl(line: &str) -> Result<ClawHubSkill, String> {
         ev_fields
             .iter()
             .filter_map(|(k, v)| {
-                let val = if let SyntaxTerm::B(hashtrinity::codec::syntax::Atom::Str(s)) = v {
+                let val = if let SyntaxTerm::B(wirefold::codec::syntax::Atom::Str(s)) = v {
                     s.clone()
                 } else {
                     return None;

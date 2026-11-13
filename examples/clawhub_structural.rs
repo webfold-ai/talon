@@ -8,8 +8,8 @@
 //! Run:
 //!   cargo run --release --example clawhub_structural -p sangsec -- /tmp/clawhub/data/eval_holdout.jsonl
 
-use hashtrinity::codec::msgpack;
-use hashtrinity::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
+use wirefold::codec::msgpack;
+use wirefold::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
 use sangsec::agentsec::{AgentScanner, ClawHubSkill, ScannerConfig, Verdict};
 use std::collections::HashMap;
 use std::fs;
