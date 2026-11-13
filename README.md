@@ -55,7 +55,7 @@ cargo run --release --bin sangsec-scan -- ./path/to/scan
 
 - **No committed `Cargo.lock`.** Required for `--locked` builds and for `cargo audit`/`cargo deny`
   to check the exact versions in use. It cannot be generated until every git dependency below is reachable.
-- **Unpinned git dependencies.** `modelfold` and `verdict` have no `rev`. `hashtrinity` is pinned.
+- **Unpinned git dependencies.** `modelfold` and `verdict` have no `rev`. `apeiron` and `wirefold` are pinned.
   `Cargo.toml` marks the two with `TODO(pin)`.
 - **Known test failures.** Three tests in `tests/darkweb_rule_pack.rs` fail on `main`, because the
   tregex engine has no group support (noted in `.github/workflows/ci.yml`). That test target is excluded from CI.

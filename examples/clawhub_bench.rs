@@ -5,7 +5,7 @@
 //! The eval_holdout split has 3,368 skills with verdicts + 3 scanner statuses.
 //! Tests train/test splits, measures accuracy, and compares against the three scanners.
 
-use hashtrinity::codec::syntax::{parse_surface, Surface, SyntaxTerm};
+use wirefold::codec::syntax::{parse_surface, Surface, SyntaxTerm};
 use sangsec::agentsec::{AgentScanner, ClawHubSkill, ScannerConfig, Verdict};
 use std::collections::HashMap;
 use std::fs;
@@ -23,7 +23,7 @@ const HF_FIELD_SPECTOR: &str = "skillspector_status";
 
 fn json_str<'a>(fields: &'a [(String, SyntaxTerm)], key: &str) -> Option<&'a str> {
     fields.iter().find(|(k, _)| k == key).and_then(|(_, v)| {
-        if let SyntaxTerm::B(hashtrinity::codec::syntax::Atom::Str(s)) = v {
+        if let SyntaxTerm::B(wirefold::codec::syntax::Atom::Str(s)) = v {
             Some(s.as_str())
         } else {
             None
