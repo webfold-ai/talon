@@ -9,7 +9,7 @@ description: >
 author: sangsec
 date: 2026-09-29
 references:
-  - https://github.com/Ptyktos/sangsec
+  - https://github.com/webfold-ai/talon
 logsource:
     product: darkweb-post
     category: claim

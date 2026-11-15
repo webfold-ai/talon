@@ -5,11 +5,10 @@ How sangsec's dependencies, build tooling and CI inputs are controlled, and what
 ## Dependencies
 
 - **Crates.io.** Versions are pinned by `Cargo.lock`. Builds use `--locked`, so CI fails rather than
-  silently resolving new versions. The lockfile is not committed yet (see README).
+  silently resolving new versions. `Cargo.lock` is committed.
 - **Git dependencies.** Each must be pinned to a full commit SHA with `rev = "..."`:
-  - `apeiron`: pinned (`d0eda322…`); `wirefold`: pinned (`ba9a7128…`). Talon uses neither `hashtrinity` nor its own copy of the map: the codec is wirefold, the table, `tregex` and `md5` are apeiron.
-  - `modelfold`: not pinned (TODO in `Cargo.toml`).
-  - `verdict`: not pinned (TODO in `Cargo.toml`).
+  - `apeiron`: pinned (`85b404b8…`); `wirefold`: pinned (`28d87579…`). The codec is wirefold; the table, `tregex` and `md5` are apeiron. No other copy of the map or the codec is in the graph.
+  - `modelfold`: pinned (`1c19cc8c…`); `verdict`: pinned (`bce33bf4…`). Both resolve guardfold, apeiron and wirefold to the same single commits (see `Cargo.lock`).
   Every git source must also be listed in `deny.toml` under `[sources] allow-git`. Other git URLs are denied.
 - **Licences.** `deny.toml` allows a short list of permissive licences. The only exception is `indymilter`
   (GPL-3.0-or-later), which is reachable only through the optional `milter` feature. See the README.

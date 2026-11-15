@@ -2,8 +2,8 @@
 
 > SangSec.lean ported to native Rust — one SecRule form for YARA / Sigma / Wazuh / Semgrep detection (DETECT), plus OBSERVE / ENFORCE / COMPLY / EDR / SEAL / LAW / LINT.
 
-[![CI](https://github.com/Ptyktos/sangsec/actions/workflows/ci.yml/badge.svg)](https://github.com/Ptyktos/sangsec/actions/workflows/ci.yml)
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/Ptyktos/sangsec/badge)](https://securityscorecards.dev/viewer/?uri=github.com/Ptyktos/sangsec)
+[![CI](https://github.com/webfold-ai/talon/actions/workflows/ci.yml/badge.svg)](https://github.com/webfold-ai/talon/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/webfold-ai/talon/badge)](https://securityscorecards.dev/viewer/?uri=github.com/webfold-ai/talon)
 
 > **Status: pre-release (0.1.0).** Not published to crates.io. The badges show results only once
 > the repository is public. The known open items are listed under [Status and known gaps](#status-and-known-gaps).
@@ -39,8 +39,7 @@ Run the scanner:
 cargo run --release --bin sangsec-scan -- ./path/to/scan
 ```
 
-`--locked` is used in CI. The repository does not yet commit a `Cargo.lock` (see
-[Status and known gaps](#status-and-known-gaps)), so `--locked` builds fail until one is committed.
+`--locked` is used in CI; `Cargo.lock` is committed and every git dependency is pinned by full commit SHA.
 
 ## Security and supply chain
 
@@ -53,10 +52,6 @@ cargo run --release --bin sangsec-scan -- ./path/to/scan
 
 ## Status and known gaps
 
-- **No committed `Cargo.lock`.** Required for `--locked` builds and for `cargo audit`/`cargo deny`
-  to check the exact versions in use. It cannot be generated until every git dependency below is reachable.
-- **Unpinned git dependencies.** `modelfold` and `verdict` have no `rev`. `apeiron` and `wirefold` are pinned.
-  `Cargo.toml` marks the two with `TODO(pin)`.
 - **Known test failures.** Three tests in `tests/darkweb_rule_pack.rs` fail on `main`, because the
   tregex engine has no group support (noted in `.github/workflows/ci.yml`). That test target is excluded from CI.
 - **Regex matching is a known gap.** `SCANNING.md` describes the matcher's limits. Rule firings are

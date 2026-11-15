@@ -33,7 +33,7 @@ ARG BINARY
 ARG FEATURES
 ARG TARGET
 
-# sangsec's heavy native chain is hashtrinity + modelfold + verdict
+# The heavy native chain is modelfold + verdict (on apeiron and wirefold)
 # (each vendored pure-Rust, but they pull in rand/rayon/etc. that
 # emit code under `cfg` flags we don't want to chase on Alpine).
 # Static openssl is for the `ring` musl build path even though
@@ -125,7 +125,7 @@ ARG IMAGE_VERSION=dev
 
 LABEL org.opencontainers.image.title="${BINARY}" \
       org.opencontainers.image.description="sangsec — SecRule library + talon MILTER adapter" \
-      org.opencontainers.image.source="https://github.com/Ptyktos/sangsec" \
+      org.opencontainers.image.source="https://github.com/webfold-ai/talon" \
       org.opencontainers.image.revision="${VCS_REF}" \
       org.opencontainers.image.created="${BUILD_DATE}" \
       org.opencontainers.image.version="${IMAGE_VERSION}" \

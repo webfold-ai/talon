@@ -43,7 +43,7 @@ it is a deliberate maintainer action. Before applying, two things must be true:
 - Render the template set offline with `caretakerctl ossf render`. The binary depends on private
   git crates, so it was not built in the release-prep session. The templates in
   `caretaker-ossf/templates/` were rendered with an equivalent offline script.
-- `caretakerctl ossf apply --repo Ptyktos/sangsec --crate-name sangsec --code-owners '<owners>' --skip-ruleset`
+- `caretakerctl ossf apply --repo webfold-ai/talon --crate-name sangsec --code-owners '<owners>' --skip-ruleset`
   opens a compliance change. The first run should skip the ruleset so open work is not blocked.
 - `caretakerd` measures the compliance of each repository in its inventory. Enroll this repository there.
 
