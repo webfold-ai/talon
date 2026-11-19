@@ -27,6 +27,7 @@ pub mod agentsec;
 pub mod evtx;
 pub mod regex_lite;
 pub mod sigma_rule;
+pub mod skills;
 pub mod stix;
 pub mod toolpolicy;
 pub mod wazuh_rule;

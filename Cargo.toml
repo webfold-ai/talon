@@ -61,5 +61,9 @@ required-features = ["milter"]
 
 
 [[bin]]
+name = "skill-scan"
+path = "src/bin/skill-scan.rs"
+
+[[bin]]
 name = "sangsec-scan"
 path = "src/bin/sangsec-scan.rs"
