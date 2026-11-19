@@ -1,9 +1,9 @@
-# sangsec
+# talon
 
 > SangSec.lean ported to native Rust — one SecRule form for YARA / Sigma / Wazuh / Semgrep detection (DETECT), plus OBSERVE / ENFORCE / COMPLY / EDR / SEAL / LAW / LINT.
 
-[![CI](https://github.com/Ptyktos/sangsec/actions/workflows/ci.yml/badge.svg)](https://github.com/Ptyktos/sangsec/actions/workflows/ci.yml)
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/Ptyktos/sangsec/badge)](https://securityscorecards.dev/viewer/?uri=github.com/Ptyktos/sangsec)
+[![CI](https://github.com/webfold-ai/talon/actions/workflows/ci.yml/badge.svg)](https://github.com/webfold-ai/talon/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/webfold-ai/talon/badge)](https://securityscorecards.dev/viewer/?uri=github.com/webfold-ai/talon)
 
 > **Status: pre-release (0.1.0).** Not published to crates.io. The badges show results only once
 > the repository is public. The known open items are listed under [Status and known gaps](#status-and-known-gaps).
