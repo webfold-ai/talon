@@ -6,26 +6,22 @@ license = "Apache-2.0"
 description = "SangSec.lean ported to native Rust, no Lean/`sang` runtime dependency: one SecRule form for YARA/Sigma/Wazuh/Semgrep detection (DETECT), plus OBSERVE/ENFORCE/COMPLY/EDR/SEAL/LAW/LINT. Shared by talon, opsfold, and syndesi so the same rule-firing logic exists exactly once. Includes the talon mail-security MILTER adapter."
 keywords = ["security", "yara", "sigma", "detection", "trinity"]
 categories = ["command-line-utilities"]
-repository = "https://github.com/Ptyktos/sangsec"
+repository = "https://github.com/webfold-ai/sangsec"
 readme = "README.md"
 
 [dependencies]
 anyhow = "1"
 # wirefold is the codec (codec::syntax, msgpack); apeiron is the map (Table), tregex and crypto
-apeiron = { git = "https://github.com/webfold-ai/apeiron", rev = "d0eda3226193542949306f767d7280404921546f" }
-wirefold = { git = "https://github.com/webfold-ai/wirefold", rev = "ba9a71284844cd1a7f14ae3b7105ad972aaa9e07", features = ["syntax"] }
-# TODO(pin): unpinned git dependency. Pin with: git ls-remote https://github.com/Ptyktos/modelfold HEAD
-# then set rev = "<full sha>" here (not done: repo unreachable from the release-prep session).
-modelfold = { git = "https://github.com/Ptyktos/modelfold" }
+apeiron = { git = "https://github.com/webfold-ai/apeiron", rev = "85b404b8dc89903c5c588a2cd1d10bfa5b9e64bc" }
+wirefold = { git = "https://github.com/webfold-ai/wirefold", rev = "28d875794d4541eb952d23984be411348dc3f1c0", features = ["syntax"] }
+modelfold = { git = "https://github.com/webfold-ai/modelfold", rev = "1c19cc8c98b48834e72b325c8a172543190d6ad6" }
 # TIM-SPEC.md T4: advisory-only SOC-dashboard category label for EDR findings
 # (see `edr_pass`/`EdrFinding::soc_category`). The `verdict` crate (formerly
-# referenced as `Ptyktos/tim`) resolves `modelfold` from the same GitHub source
+# referenced as `Ptyktos/tim`) resolves `modelfold` from the same GitHub source and rev
 # as this crate, so modelfold compiles once; `verdict`'s public API
 # (`Choice`/`Engine`/`Verdict`/`Example`/`Error`) never leaks a `modelfold` type
 # regardless.
-# TODO(pin): unpinned git dependency. Pin with: git ls-remote https://github.com/Ptyktos/verdict HEAD
-# then set rev = "<full sha>" here (not done: repo unreachable from the release-prep session).
-verdict = { git = "https://github.com/Ptyktos/verdict" }
+verdict = { git = "https://github.com/webfold-ai/verdict", rev = "f225adaecba04e00e851fc2e5e679dc668b76f1b" }
 tracing = "0.1"
 regex = "1"
 serde = "1"
