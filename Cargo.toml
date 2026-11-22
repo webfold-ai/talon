@@ -21,7 +21,7 @@ modelfold = { git = "https://github.com/webfold-ai/modelfold", rev = "1c19cc8c98
 # as this crate, so modelfold compiles once; `verdict`'s public API
 # (`Choice`/`Engine`/`Verdict`/`Example`/`Error`) never leaks a `modelfold` type
 # regardless.
-verdict = { git = "https://github.com/webfold-ai/verdict", rev = "f225adaecba04e00e851fc2e5e679dc668b76f1b" }
+verdict = { git = "https://github.com/webfold-ai/verdict", rev = "d343b2985edc5c9c0f0191c555f32fb6551f9d23" }
 tracing = "0.1"
 regex = "1"
 serde = "1"
