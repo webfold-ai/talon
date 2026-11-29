@@ -313,12 +313,10 @@ impl Regex {
     ) -> Option<usize> {
         if count < max {
             for alt in alts {
-                // A genuinely empty alternative (a trailing/leading `|`, e.g. Wazuh
-                // `0020-syslog_rules.xml` id `5303`'s `<regex>session opened for user root|^'su
-                // root'|</regex>`) is a no-op, not "matches the empty string at any position" —
-                // matching the same real, live-verified idiom `wazuh_match`'s own trailing-`|`
-                // handling already established for the `<match>` tag. Without this, an empty
-                // alternative trivially satisfies `is_match` for ANY input, at ANY position.
+                // A genuinely empty alternative (a trailing/leading `|`, e.g.
+                // `session opened for user root|^'su root'|`) is a no-op, not "matches the
+                // empty string at any position". Without this, an empty alternative trivially
+                // satisfies `is_match` for ANY input, at ANY position.
                 if alt.is_empty() {
                     continue;
                 }

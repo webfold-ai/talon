@@ -3,7 +3,7 @@ name = "sangsec"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
-description = "SangSec.lean ported to native Rust, no Lean/`sang` runtime dependency: one SecRule form for YARA/Sigma/Wazuh/Semgrep detection (DETECT), plus OBSERVE/ENFORCE/COMPLY/EDR/SEAL/LAW/LINT. Shared by talon, opsfold, and syndesi so the same rule-firing logic exists exactly once. Includes the talon mail-security MILTER adapter."
+description = "SangSec.lean ported to native Rust, no Lean/`sang` runtime dependency: one SecRule form for YARA/Sigma/Semgrep detection (DETECT), plus OBSERVE/ENFORCE/COMPLY/EDR/SEAL/LAW/LINT. Shared by talon, opsfold, and syndesi so the same rule-firing logic exists exactly once. Includes the talon mail-security adapter (PMG SMTP filter)."
 keywords = ["security", "yara", "sigma", "detection", "trinity"]
 categories = ["command-line-utilities"]
 repository = "https://github.com/webfold-ai/talon"
@@ -29,24 +29,21 @@ serde = "1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 serde_json = "1"
 hex = "0.4"
-bytes = "1"
 # gzip / deflate for the WARC and HAR web-scan adapters (pure-Rust miniz_oxide backend; no `unsafe`
 # in this crate's use of it).
 flate2 = "1"
 
-# The talon mail adapter (absorbed): MILTER protocol + mail parsing + HTTP/smtp
-# surfaces. Optional — indymilter pulls tokio::net::UnixListener unconditionally
-# with no cfg(unix) gate, so any lib consumer (e.g. webfold via bedrock/memoryfold)
-# that enabled this unconditionally could never cross-compile to Windows. Nothing
-# outside src/bin/talon.rs uses these; lib.rs's own #[tokio::test]s run off the
+# The talon mail adapter (absorbed): mail parsing + SMTP + HTTP admin
+# surfaces. Optional — a lib consumer (e.g. webfold via bedrock/memoryfold) should not
+# pay for the full tokio feature set, so the adapter binary sits behind the `mail` feature.
+# Nothing outside src/bin/talon.rs uses these; lib.rs's own #[tokio::test]s run off the
 # separate, already-minimal [dev-dependencies] tokio below.
 tokio = { version = "1", features = ["full"], optional = true }
-indymilter = { version = "0.2", optional = true }
 mail-parser = { version = "0.9", optional = true }
 smtp-proto = { version = "0.2", optional = true }
 
 [features]
-milter = ["dep:tokio", "dep:indymilter", "dep:mail-parser", "dep:smtp-proto"]
+mail = ["dep:tokio", "dep:mail-parser", "dep:smtp-proto"]
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }
@@ -54,7 +51,7 @@ tokio = { version = "1", features = ["macros", "rt"] }
 [[bin]]
 name = "talon"
 path = "src/bin/talon.rs"
-required-features = ["milter"]
+required-features = ["mail"]
 
 
 [[bin]]

@@ -30,7 +30,6 @@ pub mod sigma_rule;
 pub mod skills;
 pub mod stix;
 pub mod toolpolicy;
-pub mod wazuh_rule;
 pub mod web;
 
 use anyhow::{Context, Result};
@@ -567,7 +566,7 @@ fn field_value(key: &str, src: &str) -> String {
     String::new()
 }
 
-/// Sigma / Wazuh → one SecRule: the quoted field-values are the patterns (single OR double
+/// Sigma → one SecRule: the quoted field-values are the patterns (single OR double
 /// quoted), the `condition` keyword the firing condition, the `title:` the name.
 ///
 /// A Sigma value's `*` is a glob wildcard (`*foo*` = contains, `*foo` = endswith, `foo*` =
@@ -1049,12 +1048,7 @@ fn severity_of_syntax_rule(term: &SyntaxTerm) -> (Option<Severity>, Option<Strin
 
 /// The lift dispatcher — the only per-dialect code is one parser into the one form.
 ///
-/// `"wazuh"` is deliberately absent: it used to alias to `lift_sigma`, which finds nothing in
-/// real Wazuh rule XML (no `title:` key, no quoted patterns — bodies live between `<match>` tags)
-/// and so silently returned a rule with zero patterns, matching nothing. Wazuh's real shape
-/// (`if_sid` rule chains, `decoded_as`, single-verdict-per-event tree walk) does not reduce to
-/// this module's flat `SecRule`/`Cond` form without losing that structure — use
-/// `wazuh_rule::parse_wazuh_rules` + `wazuh_rule::most_specific_match` directly instead.
+/// Dialects: `yara`, `sigma`, `semgrep`, `zap-xml`, `zap-txt`. Any other name lifts to no rules.
 pub fn lift(dialect: &str, src: &str) -> Vec<SecRule> {
     match dialect {
         "yara" => lift_yara(src),

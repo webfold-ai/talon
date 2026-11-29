@@ -4,14 +4,14 @@
 # ======================
 #
 # Multi-stage musl/Alpine. sangsec is a library crate plus a feature-
-# gated `talon` MILTER binary; the default Dockerfile builds the lib
-# + skeleton bin (no milter) so the image can run on hardened
-# systems where tokio's full feature set (used by indymilter) isn't
+# gated `talon` mail-adapter binary; the default Dockerfile builds the lib
+# + skeleton bin (no `mail` feature) so the image can run on hardened
+# systems where tokio's full feature set (used by the adapter) isn't
 # needed.
 #
 # Build:
 #   docker build -t sangsec:latest --build-arg BINARY=talon \
-#       --build-arg FEATURES=milter .
+#       --build-arg FEATURES=mail .
 #   docker build -t sangsec-lib:latest --build-arg BINARY=sangsec .
 #
 # Cross-compile: TARGET=x86_64-unknown-linux-musl
@@ -68,11 +68,11 @@ COPY . .
 
 # Build the lib always. The default bin comes from `cargo build` if
 # the package has a default bin; sangsec is lib-only, so we always
-# invoke the optional talon bin with the milter feature when
+# invoke the optional talon bin with the `mail` feature when
 # BINARY=talon, otherwise skip the bin step.
 RUN if [ "${BINARY}" = "talon" ]; then \
         cargo build --release --target "${TARGET}" --locked \
-            --features "${FEATURES:-milter}" --bin talon && \
+            --features "${FEATURES:-mail}" --bin talon && \
         cp "target/${TARGET}/release/talon" /usr/local/bin/talon && \
         strip /usr/local/bin/talon; \
     fi
@@ -111,8 +111,8 @@ RUN addgroup -g 65532 sangsec 2>/dev/null || true; \
 USER 65532:65532
 
 # Default to running the lib path; a consumer who wants the bin
-# overrides CMD. The talon bin is RFC-6376 / RFC-5965 (Sendmail
-# MILTER) — won't fit in `cmd --help`.
+# overrides CMD. The talon bin is an SMTP filter (PMG wire) and
+# won't fit in `cmd --help`.
 ENTRYPOINT ["/usr/local/bin/sangsec"]
 CMD ["--help"]
 
@@ -124,7 +124,7 @@ ARG BUILD_DATE=unknown
 ARG IMAGE_VERSION=dev
 
 LABEL org.opencontainers.image.title="${BINARY}" \
-      org.opencontainers.image.description="sangsec — SecRule library + talon MILTER adapter" \
+      org.opencontainers.image.description="sangsec — SecRule library + talon mail adapter" \
       org.opencontainers.image.source="https://github.com/webfold-ai/talon" \
       org.opencontainers.image.revision="${VCS_REF}" \
       org.opencontainers.image.created="${BUILD_DATE}" \

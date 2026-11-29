@@ -1,6 +1,6 @@
 //! talon — mail-security operational adapter for the Sanguine framework.
 //!
-//! Speaks the wire protocols (milter, PMG SMTP proxy, `sec` — the native
+//! Speaks the wire protocols (PMG SMTP proxy, `sec` — the native
 //! `SangSec` port; that module is on sanguine's unmerged `origin/sang-data`, see
 //! `sangsec/src/lib.rs`) and computes the residual-floor verdict directly
 //! in Rust: md5+membership for hash corpora, regex match for scored/ndb/
@@ -22,7 +22,6 @@
 
 use anyhow::{Context as AnyhowContext, Result};
 use apeiron::map::hashtrinity::crypto::md5;
-use indymilter::{Callbacks, Context, Status};
 use mail_parser::MessageParser;
 use regex::bytes::Regex as ByteRegex;
 use regex::Regex as StrRegex;
@@ -37,7 +36,6 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::signal;
 
 #[derive(Debug, Clone, Copy)]
 enum Verdict {
@@ -886,115 +884,6 @@ async fn scan_message(
 }
 
 // ════════════════════════════════════════════════════════════════════
-// §3. MILTER WIRE — indymilter listener for Stalwart / Postfix
-// ════════════════════════════════════════════════════════════════════
-//
-// Per-connection accumulator: indymilter delivers the message body in
-// chunks across on_body calls; we collect into a Vec<u8> on the
-// Context's user-data slot, then MD5 + verdict on EOM.
-//
-// Wire-protocol decisions:
-// * on_body  → Status::Continue, append chunk to ScanState.body
-// * on_eom   → compute verdict, return Status::Reject if Malicious,
-//              Status::Continue otherwise (Benign or Unresolved both
-//              accept, since Unresolved should not block delivery —
-//              per Axiom II, an unbound oracle does not synthesise a
-//              verdict against the user).
-// * on_abort → drop accumulated state, no verdict.
-//
-// The corpus is loaded ONCE at startup and shared via Arc across all
-// connections.
-
-#[derive(Default)]
-struct ScanState {
-    body: Vec<u8>,
-}
-
-async fn serve_milter(
-    addr: &str,
-    corpus: HashSet<String>,
-    rule_corpus: Option<SARuleCorpus>,
-    ndb_corpus: Option<NdbCorpus>,
-    ldb_corpus: Option<LdbCorpus>,
-) -> Result<()> {
-    let corpus = Arc::new(corpus);
-    let rule_corpus = rule_corpus.map(Arc::new);
-    let ndb_corpus = ndb_corpus.map(Arc::new);
-    let ldb_corpus = ldb_corpus.map(Arc::new);
-
-    let listener = TcpListener::bind(addr)
-        .await
-        .with_context(|| format!("binding milter socket on {addr}"))?;
-    tracing::info!(
-        addr = %addr, corpus_size = corpus.len(),
-        rule_corpus_size = rule_corpus.as_ref().map(|c| c.len()).unwrap_or(0),
-        ndb_corpus_size = ndb_corpus.as_ref().map(|c| c.len()).unwrap_or(0),
-        ldb_corpus_size = ldb_corpus.as_ref().map(|c| c.len()).unwrap_or(0),
-        "talon milter listening"
-    );
-
-    let eom_corpus = corpus.clone();
-    let eom_rules = rule_corpus.clone();
-    let eom_ndb = ndb_corpus.clone();
-    let eom_ldb = ldb_corpus.clone();
-
-    let callbacks = Callbacks::<ScanState>::new()
-        .on_body(|cx: &mut Context<ScanState>, chunk: bytes::Bytes| {
-            Box::pin(async move {
-                let state = cx.data.get_or_insert_with(ScanState::default);
-                state.body.extend_from_slice(&chunk);
-                Status::Continue
-            })
-        })
-        .on_eom(move |cx: &mut indymilter::EomContext<ScanState>| {
-            let corpus = eom_corpus.clone();
-            let rules = eom_rules.clone();
-            let ndb = eom_ndb.clone();
-            let ldb = eom_ldb.clone();
-            Box::pin(async move {
-                let body = cx
-                    .data
-                    .as_mut()
-                    .map(|s| std::mem::take(&mut s.body))
-                    .unwrap_or_default();
-                if body.is_empty() {
-                    // Empty body — nothing to scan; let it through.
-                    return Status::Continue;
-                }
-                let msg_hash = md5_hex(&body);
-                let threshold = rules.as_ref().map(|r| r.required_score()).unwrap_or(5.0);
-                let signals = boundary_verdict(
-                    Some(&corpus),
-                    rules.as_ref().map(|r| r.as_ref()),
-                    ndb.as_ref().map(|n| n.as_ref()),
-                    ldb.as_ref().map(|l| l.as_ref()),
-                    &body,
-                    &msg_hash,
-                );
-                let v_known = merge_verdict(&signals, threshold);
-                let verdict = verdict_from_known(v_known);
-                tracing::info!(?verdict, %msg_hash, body_len = body.len(), "milter EOM verdict");
-                match verdict {
-                    Verdict::Malicious => Status::Reject,
-                    // Per Axiom II: an unbound oracle does not block delivery.
-                    Verdict::Benign | Verdict::Unresolved => Status::Continue,
-                }
-            })
-        })
-        .on_abort(|cx: &mut Context<ScanState>| {
-            Box::pin(async move {
-                cx.data = None;
-                Status::Continue
-            })
-        });
-
-    indymilter::run(listener, callbacks, Default::default(), signal::ctrl_c())
-        .await
-        .context("milter execution failed")?;
-    Ok(())
-}
-
-// ════════════════════════════════════════════════════════════════════
 // §3a. QUARANTINE DATABASE — fold-native store (apeiron::map::hashtrinity::Table + JSON file)
 // ════════════════════════════════════════════════════════════════════
 //
@@ -1398,7 +1287,7 @@ fn list_quarantine(qdir: &Path) -> Result<()> {
 // v0.5 work (hand-rolled raw-SMTP relay; mail-send is a composer-shape crate
 // not a relay-shape one). v0 returns 250 OK for Benign and logs "would re-inject
 // to <downstream>" — for PMG deployment without a downstream relay this is a
-// black hole. Use serve-milter for live MTA integration today; serve-pmg is
+// black hole. serve-pmg is
 // the wire shape proof + PMG-protocol scaffolding for v0.5.
 
 const PMG_GREETING: &[u8] = b"220 talon-pmg ready\r\n";
@@ -1817,9 +1706,6 @@ fn usage() -> ! {
     eprintln!("  lift-corpus <cvd> -o <s>           parse a ClamAV .hdb / CVD file and emit");
     eprintln!("                                     the lifted .s corpus manifest");
     eprintln!();
-    eprintln!("  serve-milter --corpus <cvd>        indymilter listener (Stalwart/Postfix)");
-    eprintln!("               [--listen <addr>]     default: 127.0.0.1:11332");
-    eprintln!();
     eprintln!("  serve-pmg    --corpus <cvd>        pmg-smtp-filter wire (PMG drop-in)");
     eprintln!("               [--listen <addr>]     default: 127.0.0.1:10024");
     eprintln!("               [--downstream <addr>] relay clean mail here; 451 if unreachable");
@@ -1835,7 +1721,7 @@ fn usage() -> ! {
         "    sec lint <ruleset> <dir|file>       universal linter — friction over a loaded ruleset"
     );
     eprintln!(
-        "    sec detect <yara|sigma|wazuh|semgrep> <rules> <target>   content detection (SAST)"
+        "    sec detect <yara|sigma|semgrep> <rules> <target>   content detection (SAST)"
     );
     eprintln!(
         "    sec scan <db> <sbom-file>            SCA — SBOM ⋈ vuln advisory DB (membership)"
@@ -2006,35 +1892,6 @@ async fn main() -> Result<()> {
             tracing::info!(cvd = %cvd, output = %out.display(), corpus_size = n, "corpus lifted");
             println!("{} known-bad hashes → {}", n, out.display());
             Ok(())
-        }
-        Some("serve-milter") => {
-            let corpus_path =
-                parse_corpus_flag(&args[2..])?.context("serve-milter requires --corpus <cvd>")?;
-            let rule_corpus_path = parse_rule_corpus_flag(&args[2..])?;
-            let ndb_corpus_path = parse_ndb_corpus_flag(&args[2..])?;
-            let ldb_corpus_path = parse_ldb_corpus_flag(&args[2..])?;
-            let listen = parse_listen_flag(&args[2..]);
-            let corpus = parse_cvd(&corpus_path)?;
-            let rule_corpus = match rule_corpus_path.as_ref() {
-                Some(p) => Some(parse_sa_rules(p)?),
-                None => None,
-            };
-            let ndb_corpus = match ndb_corpus_path.as_ref() {
-                Some(p) => Some(parse_ndb(p)?),
-                None => None,
-            };
-            let ldb_corpus = match ldb_corpus_path.as_ref() {
-                Some(p) => Some(parse_ldb(p)?),
-                None => None,
-            };
-            tracing::info!(
-                corpus = %corpus_path.display(), corpus_size = corpus.len(),
-                rule_corpus_size = rule_corpus.as_ref().map(|c| c.len()).unwrap_or(0),
-                ndb_corpus_size = ndb_corpus.as_ref().map(|c| c.len()).unwrap_or(0),
-                ldb_corpus_size = ldb_corpus.as_ref().map(|c| c.len()).unwrap_or(0),
-                %listen, "starting milter"
-            );
-            serve_milter(&listen, corpus, rule_corpus, ndb_corpus, ldb_corpus).await
         }
         Some("serve-pmg") => {
             let corpus_path =
@@ -2268,8 +2125,8 @@ use sangsec::{
 use std::collections::HashMap;
 
 pub const USAGE: &str = "talon sec — the full SangSec.lean surface, native Rust (no Lean/`sang` at runtime)
- DETECT (FOLD)   content rules — YARA · Sigma · Wazuh · Semgrep all lift into one SecRule (friction)
-   talon sec detect <yara|sigma|wazuh|semgrep> <rules-file> <target>
+ DETECT (FOLD)   content rules — YARA · Sigma · Semgrep all lift into one SecRule (friction)
+   talon sec detect <yara|sigma|semgrep> <rules-file> <target>
  QUERY           narrowed — see sangsec crate doc: lists a KV namespace (NOT full SangDb SQL)
    talon sec query <db> <namespace>
  OBSERVE (graph) runtime behaviour — eBPF/Tetragon events → the kill-chain (4th face)

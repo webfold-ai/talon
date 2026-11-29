@@ -2,8 +2,6 @@
 
 Resolved with `cargo metadata --all-features` (this repository has no committed `Cargo.lock`, so versions are whatever resolved at audit time). The two git dependencies `modelfold` and `verdict` were **not** resolved (not public; their transitive crates are listed in those repositories' own audit files), so this list is **incomplete**: **UNVERIFIED** for everything they pull in. Licence strings are the crates' own SPDX `license` fields, not independently verified.
 
-**Copyleft flag:** `indymilter` 0.2.0 is **GPL-3.0-or-later** and is reachable through the optional `milter` feature (the `talon` binary). A binary built with that feature is a combined work that may have to be distributed under the GPL; the library without the feature is not affected.
-
 | crate | version | licence | source |
 |---|---|---|---|
 | adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | crates.io |
@@ -21,7 +19,6 @@ Resolved with `cargo metadata --all-features` (this repository has no committed 
 | errno | 0.3.15 | MIT OR Apache-2.0 | crates.io |
 | flate2 | 1.1.11 | MIT OR Apache-2.0 | crates.io |
 | hex | 0.4.3 | MIT OR Apache-2.0 | crates.io |
-| indymilter | 0.2.0 | GPL-3.0-or-later | crates.io |
 | itoa | 1.0.19 | MIT OR Apache-2.0 | crates.io |
 | lazy_static | 1.5.1 | MIT OR Apache-2.0 | crates.io |
 | libc | 0.2.191 | MIT OR Apache-2.0 | crates.io |
