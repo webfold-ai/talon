@@ -1,0 +1,4 @@
+# Original synthetic scoring rule, not copied from a spam rule corpus.
+body WEBFOLD_SYNTHETIC /WEBFOLD_MAIL_TEST_MARKER/
+score WEBFOLD_SYNTHETIC 6.0
+required_score 5.0

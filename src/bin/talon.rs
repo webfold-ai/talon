@@ -2026,18 +2026,17 @@ mod tests {
     fn fixture(name: &str) -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("tests")
+            .join("fixtures")
+            .join("mail")
             .join(name)
     }
 
-    /// The ground truth this whole rewrite is checked against: before removing the
-    /// `sanguine-interop` dispatch, these four exit codes were captured directly from the
-    /// running binary against the real fixtures in `tests/` (a HashMD5, hex-signature,
-    /// boolean-logic, and weighted-score corpus respectively) — this locks that behavior in so
-    /// it can't silently regress again.
+    /// Original synthetic fixtures exercise hash, hex-signature, boolean-logic and
+    /// weighted-score corpora without requiring an external signature database.
     #[tokio::test]
-    async fn hdb_flags_the_known_eicar_hash() {
+    async fn hdb_flags_the_known_synthetic_hash() {
         let corpus = parse_cvd(&fixture("sample.hdb")).unwrap();
-        let bytes = std::fs::read(fixture("eicar.com")).unwrap();
+        let bytes = std::fs::read(fixture("payload.txt")).unwrap();
         let verdict = scan_message(&bytes, Some(&corpus), None, None, None)
             .await
             .unwrap();
@@ -2045,9 +2044,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn ndb_hex_signature_matches_the_eicar_prefix() {
+    async fn ndb_hex_signature_matches_the_synthetic_prefix() {
         let corpus = parse_ndb(&fixture("sample.ndb")).unwrap();
-        let bytes = std::fs::read(fixture("eicar.com")).unwrap();
+        let bytes = std::fs::read(fixture("payload.txt")).unwrap();
         let verdict = scan_message(&bytes, None, None, Some(&corpus), None)
             .await
             .unwrap();
@@ -2057,7 +2056,7 @@ mod tests {
     #[tokio::test]
     async fn ldb_logical_and_of_three_subsigs_fires() {
         let corpus = parse_ldb(&fixture("sample.ldb")).unwrap();
-        let bytes = std::fs::read(fixture("eicar.com")).unwrap();
+        let bytes = std::fs::read(fixture("payload.txt")).unwrap();
         let verdict = scan_message(&bytes, None, None, None, Some(&corpus))
             .await
             .unwrap();
@@ -2065,15 +2064,24 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn cf_score_stays_under_threshold_on_the_eicar_notice_email() {
-        // eicar.eml has no Date header (+1.0 from TALON_NO_DATE_HEADER) and none of the
-        // spam-phrase/header rules match — total 1.0 < required_score 5.0 → Benign.
+    async fn cf_score_stays_under_threshold_on_a_synthetic_notice() {
+        // The notice has no matching body marker, so its score stays below 5.0.
         let corpus = parse_sa_rules(&fixture("sample.cf")).unwrap();
-        let bytes = std::fs::read(fixture("eicar.eml")).unwrap();
+        let bytes = std::fs::read(fixture("notice.eml")).unwrap();
         let verdict = scan_message(&bytes, None, Some(&corpus), None, None)
             .await
             .unwrap();
         assert!(matches!(verdict, Verdict::Benign), "{verdict:?}");
+    }
+
+    #[tokio::test]
+    async fn cf_score_over_threshold_is_malicious() {
+        let corpus = parse_sa_rules(&fixture("sample.cf")).unwrap();
+        let bytes = std::fs::read(fixture("payload.txt")).unwrap();
+        let verdict = scan_message(&bytes, None, Some(&corpus), None, None)
+            .await
+            .unwrap();
+        assert!(matches!(verdict, Verdict::Malicious), "{verdict:?}");
     }
 
     #[tokio::test]
@@ -2091,12 +2099,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn eicar_fires_across_all_four_corpora_bound_together() {
+    async fn synthetic_payload_fires_across_all_four_corpora_bound_together() {
         let hdb = parse_cvd(&fixture("sample.hdb")).unwrap();
         let cf = parse_sa_rules(&fixture("sample.cf")).unwrap();
         let ndb = parse_ndb(&fixture("sample.ndb")).unwrap();
         let ldb = parse_ldb(&fixture("sample.ldb")).unwrap();
-        let bytes = std::fs::read(fixture("eicar.com")).unwrap();
+        let bytes = std::fs::read(fixture("payload.txt")).unwrap();
         let verdict = scan_message(&bytes, Some(&hdb), Some(&cf), Some(&ndb), Some(&ldb))
             .await
             .unwrap();
@@ -2108,7 +2116,7 @@ mod tests {
     /// does not synthesise a verdict — but it also must not hard-fail to produce one).
     #[tokio::test]
     async fn no_corpus_bound_is_unresolved_not_an_error() {
-        let bytes = std::fs::read(fixture("eicar.com")).unwrap();
+        let bytes = std::fs::read(fixture("payload.txt")).unwrap();
         let verdict = scan_message(&bytes, None, None, None, None).await.unwrap();
         assert!(matches!(verdict, Verdict::Unresolved), "{verdict:?}");
     }
