@@ -271,7 +271,7 @@ fn render_sarif(input: &ReportInput<'_>) -> String {
             "tool": {"driver": {
                 "name": "sangsec-scan",
                 "version": env!("CARGO_PKG_VERSION"),
-                "informationUri": "https://github.com/Ptyktos/sangsec",
+                "informationUri": "https://github.com/webfold-ai/talon",
                 "rules": rule_defs,
             }},
             "results": results,

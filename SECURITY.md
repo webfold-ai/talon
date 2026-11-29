@@ -13,7 +13,7 @@ sangsec has not been published to a package registry. Security fixes land on `ma
 Do not open a public issue or pull request for a security problem.
 
 Report privately through GitHub's private vulnerability reporting:
-<https://github.com/Ptyktos/sangsec/security/advisories/new>
+<https://github.com/webfold-ai/talon/security/advisories/new>
 
 Include:
 - the affected version or commit, and the command, input or rule that triggers the problem;

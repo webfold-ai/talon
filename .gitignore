@@ -1,2 +1,6 @@
 /target
 /.cargo
+
+# local agent harness state
+/.harness/
+/.harness.bak/

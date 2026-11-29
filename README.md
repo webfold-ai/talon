@@ -1,12 +1,13 @@
 # talon
 
+> **Preview build.** Research code, not published to crates.io (`publish = false`), no stability, compatibility or support guarantee, results not peer reviewed.
+
 > SangSec.lean ported to native Rust — one SecRule form for YARA / Sigma / Wazuh / Semgrep detection (DETECT), plus OBSERVE / ENFORCE / COMPLY / EDR / SEAL / LAW / LINT.
 
 [![CI](https://github.com/webfold-ai/talon/actions/workflows/ci.yml/badge.svg)](https://github.com/webfold-ai/talon/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/webfold-ai/talon/badge)](https://securityscorecards.dev/viewer/?uri=github.com/webfold-ai/talon)
 
-> **Status: pre-release (0.1.0).** Not published to crates.io. The badges show results only once
-> the repository is public. The known open items are listed under [Status and known gaps](#status-and-known-gaps).
+> Known open items are listed under [Status and known gaps](#status-and-known-gaps).
 
 ## What it provides
 
@@ -62,7 +63,7 @@ cargo run --release --bin sangsec-scan -- ./path/to/scan
   on an unmerged branch of an internal repository.
 - **Licence note for `talon`.** The `milter` feature pulls in `indymilter`, which is GPL-3.0-or-later.
   `deny.toml` carries an exception for it. Resolve this before any release that ships `talon`.
-- **Internal references.** Some doc comments and examples name internal repositories and branches.
+- **Internal references.** Some doc comments may still name internal repositories or branches; they are being removed.
 - **Fixtures.** `tests/fixtures/` holds captured WARC/HAR/evtx data and synthetic fixtures. Review before
   publishing data from real systems (see CONTRIBUTING.md).
 
@@ -73,10 +74,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.
 
 ## Licence
 
-Licensed under [Apache-2.0](LICENSE), subject to the `talon` note above.
+Licensed under [Apache-2.0](LICENSE), subject to the `talon` note above. See [NOTICE](NOTICE) and [ATTRIBUTION.md](ATTRIBUTION.md) (third-party rules, fixtures and unverified items) and [CLEANROOM.md](CLEANROOM.md).
 
-## History
+*Not legal advice. Lifted-code and licence findings need counsel review.*
 
-- 2026-07-06: extracted from `talon` into its own crate
-- 2026-09-08: extracted from `twn/RnD/fold` (= `Ptyktos/fold`) into `Ptyktos/biota`
-- 2026-09-12: spun out of biota into this standalone repo
