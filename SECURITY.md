@@ -10,6 +10,7 @@ sangsec has not been published to a package registry. Security fixes land on `ma
 
 ## Reporting a vulnerability
 
+Contact: `security@webfold.ai`, or use GitHub private vulnerability reporting as described below.
 Do not open a public issue or pull request for a security problem.
 
 Report privately through GitHub's private vulnerability reporting:
