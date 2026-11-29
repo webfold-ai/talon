@@ -69,11 +69,6 @@ cargo run --release --bin sangsec-scan -- ./path/to/scan
 - **Fixtures.** `tests/fixtures/` holds captured WARC/HAR/evtx data and synthetic fixtures. Review before
   publishing data from real systems (see CONTRIBUTING.md).
 
-## Shared by
-
-- `talon` (mail-security MILTER adapter, included here)
-- `Ptyktos/biota` (`opsfold`) — platform-ops invariant
-- `Ptyktos/syndesi` — multi-agent orchestrator (still inside Ptyktos/fold)
 
 ## Contributing
 
