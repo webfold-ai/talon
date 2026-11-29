@@ -277,16 +277,16 @@ mod tests {
             "cargo",
             ToolRule {
                 argv_prefixes: vec![vec!["build".into()]],
-                fs_read: vec!["/home/ctown/projects".into()],
-                fs_write: vec!["/home/ctown/projects/target/".into()],
+                fs_read: vec!["/home/user/projects".into()],
+                fs_write: vec!["/home/user/projects/target/".into()],
                 net_hosts: vec![],
                 credentials: vec![],
             },
         );
         let rule = p.tools.get(&"cargo".to_string()).cloned().expect("rule");
-        assert!(rule.fs_read_allowed("/home/ctown/projects/fold/src/lib.rs"));
-        assert!(rule.fs_write_allowed("/home/ctown/projects/target/debug/x"));
-        assert!(!rule.fs_write_allowed("/home/ctown/projects/fold/src/lib.rs"));
+        assert!(rule.fs_read_allowed("/home/user/projects/fold/src/lib.rs"));
+        assert!(rule.fs_write_allowed("/home/user/projects/target/debug/x"));
+        assert!(!rule.fs_write_allowed("/home/user/projects/fold/src/lib.rs"));
         assert!(!rule.fs_read_allowed("/etc/shadow"));
     }
 

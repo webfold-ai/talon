@@ -2485,7 +2485,7 @@ mod tests {
         assert!(fires(&rules[0], "leaked: api_key=abcdefghij1234"));
     }
 
-    /// REGRESSION (found scanning Ptyktos/sondera-coding-agent-hooks' real corpus, not a
+    /// REGRESSION (found scanning a third-party coding-agent hooks repository's real corpus, not a
     /// synthetic fixture): a rule's own doc comment mentioning another rule by name in prose
     /// ("...rule other_rule_name covers...") is not a rule declaration, but a naive
     /// `split("rule ")` can't tell the difference — it truncated the FIRST rule's real patterns

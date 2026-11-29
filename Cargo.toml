@@ -6,7 +6,8 @@ license = "Apache-2.0"
 description = "SangSec.lean ported to native Rust, no Lean/`sang` runtime dependency: one SecRule form for YARA/Sigma/Wazuh/Semgrep detection (DETECT), plus OBSERVE/ENFORCE/COMPLY/EDR/SEAL/LAW/LINT. Shared by talon, opsfold, and syndesi so the same rule-firing logic exists exactly once. Includes the talon mail-security MILTER adapter."
 keywords = ["security", "yara", "sigma", "detection", "trinity"]
 categories = ["command-line-utilities"]
-repository = "https://github.com/webfold-ai/sangsec"
+repository = "https://github.com/webfold-ai/talon"
+publish = false
 readme = "README.md"
 
 [dependencies]
@@ -17,7 +18,7 @@ wirefold = { git = "https://github.com/webfold-ai/wirefold", rev = "c4e9b7d066b2
 modelfold = { git = "https://github.com/webfold-ai/modelfold", rev = "644ee951ccbb18a3844f3ec73b213666291a9bfd" }
 # TIM-SPEC.md T4: advisory-only SOC-dashboard category label for EDR findings
 # (see `edr_pass`/`EdrFinding::soc_category`). The `verdict` crate (formerly
-# referenced as `Ptyktos/tim`) resolves `modelfold` from the same GitHub source
+# referenced as `tim`) resolves `modelfold` from the same GitHub source
 # as this crate, so modelfold compiles once; `verdict`'s public API
 # (`Choice`/`Engine`/`Verdict`/`Example`/`Error`) never leaks a `modelfold` type
 # regardless.
