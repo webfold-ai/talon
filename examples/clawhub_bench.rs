@@ -5,12 +5,12 @@
 //! The eval_holdout split has 3,368 skills with verdicts + 3 scanner statuses.
 //! Tests train/test splits, measures accuracy, and compares against the three scanners.
 
-use wirefold::codec::syntax::{parse_surface, Surface, SyntaxTerm};
 use sangsec::agentsec::{AgentScanner, ClawHubSkill, ScannerConfig, Verdict};
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::time::Instant;
+use wirefold::codec::syntax::{parse_surface, Surface, SyntaxTerm};
 
 /// Field names in the Hugging Face dataset (OpenClaw/clawhub-security-signals).
 const HF_FIELD_SLUG: &str = "skill_slug";

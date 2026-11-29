@@ -1720,9 +1720,7 @@ fn usage() -> ! {
     eprintln!(
         "    sec lint <ruleset> <dir|file>       universal linter — friction over a loaded ruleset"
     );
-    eprintln!(
-        "    sec detect <yara|sigma|semgrep> <rules> <target>   content detection (SAST)"
-    );
+    eprintln!("    sec detect <yara|sigma|semgrep> <rules> <target>   content detection (SAST)");
     eprintln!(
         "    sec scan <db> <sbom-file>            SCA — SBOM ⋈ vuln advisory DB (membership)"
     );

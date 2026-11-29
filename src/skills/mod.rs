@@ -22,7 +22,15 @@ pub use checks::{Finding, Severity, Skill};
 use overlap::Overlap;
 
 /// Directories never descended into.
-const SKIP_DIRS: &[&str] = &[".git", "target", "node_modules", ".harness", ".cargo", "dist", "build"];
+const SKIP_DIRS: &[&str] = &[
+    ".git",
+    "target",
+    "node_modules",
+    ".harness",
+    ".cargo",
+    "dist",
+    "build",
+];
 
 /// Everything the scan found.
 #[derive(Debug, Default)]
@@ -43,7 +51,10 @@ impl Report {
 
     /// How many findings are at or above `severity`.
     pub fn count_at_or_above(&self, severity: Severity) -> usize {
-        self.findings.iter().filter(|f| f.severity >= severity).count()
+        self.findings
+            .iter()
+            .filter(|f| f.severity >= severity)
+            .count()
     }
 }
 
@@ -82,7 +93,11 @@ pub fn load_skill(skill_md: &Path, max_bytes: usize) -> Option<Skill> {
         .iter()
         .find(|(k, _)| k == "name")
         .map(|(_, v)| v.clone())
-        .unwrap_or_else(|| dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
+        .unwrap_or_else(|| {
+            dir.file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default()
+        });
     let description = fields
         .iter()
         .find(|(k, _)| k == "description")
@@ -151,7 +166,9 @@ pub fn scan(paths: &[PathBuf], max_bytes: usize, overlap_threshold: f64) -> Repo
             report
                 .findings
                 .extend(checks::check_contract(&skill, &front_matter));
-            report.findings.extend(checks::check_security(&skill, max_bytes));
+            report
+                .findings
+                .extend(checks::check_security(&skill, max_bytes));
             skills.push(skill);
         }
     }

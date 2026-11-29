@@ -8,13 +8,13 @@
 //! Run:
 //!   cargo run --release --example clawhub_structural -p sangsec -- /tmp/clawhub/data/eval_holdout.jsonl
 
-use wirefold::codec::msgpack;
-use wirefold::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
 use sangsec::agentsec::{AgentScanner, ClawHubSkill, ScannerConfig, Verdict};
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::time::Instant;
+use wirefold::codec::msgpack;
+use wirefold::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
 
 /// Structural features extracted from a ClawHub skill — these are fed to CountLM,
 /// NOT the raw markdown bytes. The structural byte representation of malicious vs

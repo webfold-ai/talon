@@ -33,10 +33,10 @@ pub mod toolpolicy;
 pub mod web;
 
 use anyhow::{Context, Result};
-use wirefold::codec::syntax::{Atom, SyntaxTerm};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use wirefold::codec::syntax::{Atom, SyntaxTerm};
 // TIM-SPEC.md T4 — advisory-only SOC-dashboard category for EDR findings
 // (§3d, near `edr_pass`). See the module note above `AttackCategory` there
 // for the hard boundary: this NEVER decides `isolated`/enforcement.
@@ -925,8 +925,7 @@ fn collect_rules(term: &SyntaxTerm, schema: &RuleSchema, out: &mut Vec<SecRule>)
 /// contains "pattern" (covers `pattern`/`patterns`/`pattern-either`/`pattern-not`/
 /// `metavariable-pattern`), firing on ANY anchor present.
 pub fn lift_semgrep(src: &str) -> Vec<SecRule> {
-    match wirefold::codec::syntax::parse_surface(wirefold::codec::syntax::Surface::Yaml, src)
-    {
+    match wirefold::codec::syntax::parse_surface(wirefold::codec::syntax::Surface::Yaml, src) {
         Ok(term) => lift_rules_from_syntax(&term, &RuleSchema::default_security_rule()),
         Err(_) => Vec::new(),
     }
@@ -2193,7 +2192,8 @@ pub struct SecDb {
 
 impl SecDb {
     fn load(path: &Path) -> Result<Self> {
-        let mut rows: apeiron::map::hashtrinity::Table<(String, String), String> = apeiron::map::hashtrinity::Table::new();
+        let mut rows: apeiron::map::hashtrinity::Table<(String, String), String> =
+            apeiron::map::hashtrinity::Table::new();
         if let Ok(bytes) = std::fs::read(path) {
             let all: Vec<(String, String, String)> =
                 serde_json::from_slice(&bytes).context("decoding sec kv store")?;
@@ -2565,11 +2565,9 @@ mod tests {
   match_on:
   - needle: redirect_uri
 "#;
-        let term = wirefold::codec::syntax::parse_surface(
-            wirefold::codec::syntax::Surface::Yaml,
-            src,
-        )
-        .unwrap();
+        let term =
+            wirefold::codec::syntax::parse_surface(wirefold::codec::syntax::Surface::Yaml, src)
+                .unwrap();
         let custom_schema = RuleSchema {
             id_keys: vec!["rule_name"],
             pattern_keys: vec!["match_on", "needle"],
