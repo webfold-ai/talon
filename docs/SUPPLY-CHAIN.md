@@ -11,8 +11,7 @@ How sangsec's dependencies, build tooling and CI inputs are controlled, and what
   - `modelfold`: not pinned (TODO in `Cargo.toml`).
   - `verdict`: not pinned (TODO in `Cargo.toml`).
   Every git source must also be listed in `deny.toml` under `[sources] allow-git`. Other git URLs are denied.
-- **Licences.** `deny.toml` allows a short list of permissive licences. The only exception is `indymilter`
-  (GPL-3.0-or-later), which is reachable only through the optional `milter` feature. See the README.
+- **Licences.** `deny.toml` allows a short list of permissive licences, with no exceptions.
 - **Advisories.** `cargo audit --deny warnings` and `cargo deny check advisories` run in `supply-chain.yml`
   on every relevant change and daily.
 - **Updates.** Dependabot opens weekly PRs for cargo (root and `/fuzz`), github-actions and docker.

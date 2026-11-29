@@ -27,7 +27,7 @@ on request.
 ## Scope
 
 In scope: memory safety or panics reachable from untrusted input (WARC, HAR, evtx, rule text, HTML),
-path handling in `sangsec-scan`, and the MILTER adapter behind the `milter` feature.
+path handling in `sangsec-scan`, and the mail adapter behind the `mail` feature.
 
 Out of scope: detection accuracy (missed or false-positive rules). Report those as normal issues.
 The web scanner is passive by design; a finding that it sends requests is in scope.

@@ -24,12 +24,6 @@ allow = [
     "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.8
-# indymilter (GPL-3.0-or-later) is only reachable through the optional `milter` feature
-# (talon). `graph.all-features = false` keeps it out of the default check. Before a public
-# release this must be resolved (drop the feature, relicense, or accept GPL for talon only).
-exceptions = [
-    { allow = ["GPL-3.0-or-later"], crate = "indymilter" },
-]
 
 [licenses.private]
 ignore = false

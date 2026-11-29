@@ -1,12 +1,9 @@
 //! Windows EVTX binary event log parser — native Rust, real BinXML decode.
 //!
-//! Wazuh's classic XML ruleset (the one thing that would have given a portable log->alert
-//! regression corpus) doesn't exist in the local Wazuh 5.0.0-beta3 checkout — it moved to a new
-//! C++ engine with no ruleset shipped in-tree. SigmaHQ's own official regression corpus
-//! (`regression_data/`) DOES exist and is real, but ships 100% as raw `.evtx` — Windows Event Log
-//! binary, not text. Nothing in wirefold/sangsec parses this format (checked directly,
-//! no hits for evtx/binxml/crc32 anywhere in either crate) — this is the missing primitive, stood
-//! up here rather than treated as a wall.
+//! SigmaHQ's official regression corpus (`regression_data/`) is a real log->alert test corpus,
+//! but it ships 100% as raw `.evtx` — Windows Event Log binary, not text. Nothing in
+//! wirefold/sangsec parsed this format (checked directly, no hits for evtx/binxml/crc32 anywhere
+//! in either crate) — this is the missing primitive, stood up here rather than treated as a wall.
 //!
 //! Grounded against a real fixture (`tests/fixtures/sample_wmic_recon.evtx`, cloned from
 //! SigmaHQ's `regression_data/`), byte offsets verified directly, not from memory of the spec.

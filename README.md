@@ -2,7 +2,7 @@
 
 > **Preview build.** Research code, not published to crates.io (`publish = false`), no stability, compatibility or support guarantee, results not peer reviewed.
 
-> SangSec.lean ported to native Rust — one SecRule form for YARA / Sigma / Wazuh / Semgrep detection (DETECT), plus OBSERVE / ENFORCE / COMPLY / EDR / SEAL / LAW / LINT.
+> SangSec.lean ported to native Rust — one SecRule form for YARA / Sigma / Semgrep detection (DETECT), plus OBSERVE / ENFORCE / COMPLY / EDR / SEAL / LAW / LINT.
 
 [![CI](https://github.com/webfold-ai/talon/actions/workflows/ci.yml/badge.svg)](https://github.com/webfold-ai/talon/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/webfold-ai/talon/badge)](https://securityscorecards.dev/viewer/?uri=github.com/webfold-ai/talon)
@@ -14,11 +14,17 @@
 | Surface | Where | What it does |
 |---|---|---|
 | Library `sangsec` | `src/lib.rs` | One `SecRule` form that YARA, Sigma, Semgrep and ZAP rules all lift into (`lift`, `detect`); plus OBSERVE, ENFORCE, COMPLY, EDR, SEAL, LAW and LINT functions. |
-| Wazuh rules | `src/wazuh_rule.rs` | Parses Wazuh ruleset XML and matches syslog lines. |
 | Windows event logs | `src/evtx.rs` | Parses `.evtx` input (fuzzed; see `fuzz/`). |
 | Web scanning (passive) | `src/web/` | Scans captured HAR, WARC or saved HTML with a built-in rule pack. Sends no requests and attempts no exploitation. |
 | `sangsec-scan` | `src/bin/sangsec-scan.rs` | CLI over the rule engine and web scanner. Outputs JSON Lines, SARIF 2.1.0 or JUnit. See `SCANNING.md`. |
-| `talon` (feature `milter`) | `src/bin/talon.rs` | Sendmail MILTER mail-security adapter. Optional; see the licence note below. |
+| `talon` (feature `mail`) | `src/bin/talon.rs` | Mail-security adapter: scans messages against ClamAV, SpamAssassin-style and SangSec corpora, as an SMTP filter (`serve-pmg`) with a quarantine store. Optional. |
+
+## Supported rule formats
+
+talon reads **YARA**, **Sigma** and **Semgrep** rules (all lifted into the one `SecRule` form; subsets
+only, see `SCANNING.md`), plus **ZAP-style** passive-scan signature lists and its own web rule pack.
+**Wazuh rules are not supported.** There is no Wazuh parser, and the dialect name `wazuh` is not
+accepted by `lift`, `detect` or `talon sec detect`.
 
 The web rule catalogue is generated into `docs/WEB-RULES.md`. The rule pack under `rules/darkweb/`
 is loaded at runtime by `sangsec-scan`; `src/lib.rs` does not reference it.
@@ -61,8 +67,6 @@ cargo run --release --bin sangsec-scan -- ./path/to/scan
   not asserted by the rule-pack smoke test.
 - **Lean proofs are not in this repository.** `src/lib.rs` names the Lean modules it ports. They are
   on an unmerged branch of an internal repository.
-- **Licence note for `talon`.** The `milter` feature pulls in `indymilter`, which is GPL-3.0-or-later.
-  `deny.toml` carries an exception for it. Resolve this before any release that ships `talon`.
 - **Internal references.** Some doc comments may still name internal repositories or branches; they are being removed.
 - **Fixtures.** `tests/fixtures/` holds captured WARC/HAR/evtx data and synthetic fixtures. Review before
   publishing data from real systems (see CONTRIBUTING.md).

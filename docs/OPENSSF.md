@@ -19,7 +19,7 @@ states its status. "Not done" means exactly that.
 | Signed-Releases | Not applicable yet | No release artifacts are published. | Add cosign and attestations when binaries are released (`docs/RELEASING.md`). |
 | Packaging | Not applicable yet | `publish = false`; not on crates.io. | None until a publishing workflow exists. |
 | Security-Policy | Done | `SECURITY.md` with private reporting. | None. |
-| License | Done | `LICENSE-MIT`, `LICENSE-APACHE`, `license` in `Cargo.toml`. | Licence of `talon` (GPL via `indymilter`) needs a decision. See README. |
+| License | Done | `LICENSE-MIT`, `LICENSE-APACHE`, `license` in `Cargo.toml`. | None. |
 | Binary-Artifacts | Check before public | Test fixtures include `.evtx` and `.warc.gz` data, not executables. | Verify with Scorecard after going public. |
 | Vulnerabilities | Pending | `cargo audit` and `cargo deny` run in `supply-chain.yml`. | Needs `Cargo.lock` (not committed). |
 | Maintained | Time-gated | Repository spun out 2026-09-12. | Scores after 90 days of activity. |
@@ -64,7 +64,6 @@ Once the badge is registered, add its ID to the README. Do not invent one.
 - [ ] Commit `Cargo.lock` (needs the git dependencies reachable).
 - [ ] Pin `modelfold` and `verdict` by full commit SHA.
 - [ ] Digest-pin the Dockerfile base images.
-- [ ] Decide the `talon` / `indymilter` GPL question.
 - [ ] Confirm the copyright holder in `NOTICE` (placeholder).
 - [ ] Apply the ruleset, and branch protection in repo settings, after the items above.
 - [ ] Register the CII badge.
