@@ -1040,7 +1040,6 @@ async fn serve_admin(listen: &str, db: &Path) -> Result<()> {
 }
 
 async fn handle_admin_conn(mut stream: TcpStream, db: SharedQuarantineDb) -> Result<()> {
-    use tokio::io::AsyncWriteExt;
     let mut head = [0u8; 4096];
     let n = tokio::io::AsyncReadExt::read(&mut stream, &mut head)
         .await
@@ -1753,18 +1752,6 @@ fn usage() -> ! {
     eprintln!("foundation: ../sanguine/proof/Closures/Applied/MailCollapse.lean (11 theorems)");
     eprintln!("            §7 binds AV detection to BitcoinClosure by rfl-equality.");
     std::process::exit(64);
-}
-
-fn parse_listen_flag(args: &[String]) -> String {
-    let mut iter = args.iter();
-    while let Some(a) = iter.next() {
-        if a == "--listen" {
-            if let Some(v) = iter.next() {
-                return v.clone();
-            }
-        }
-    }
-    "127.0.0.1:11332".to_string()
 }
 
 fn parse_corpus_flag(args: &[String]) -> Result<Option<PathBuf>> {
