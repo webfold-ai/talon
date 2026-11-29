@@ -8,9 +8,6 @@
 > **Status: pre-release (0.1.0).** Not published to crates.io. The badges show results only once
 > the repository is public. The known open items are listed under [Status and known gaps](#status-and-known-gaps).
 
-Originally extracted from the fold monorepo as part of `Ptyktos/biota`, then spun out into its
-own repo (2026-09-12) so detection rules can be reused without pulling in `opsfold`'s dependency tree.
-
 ## What it provides
 
 | Surface | Where | What it does |
