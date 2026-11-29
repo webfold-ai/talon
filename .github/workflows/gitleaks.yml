@@ -56,6 +56,7 @@ jobs:
       - name: Scan full reachable Git history with redacted output
         shell: bash
         run: |
+          export GITLEAKS_ARCHIVE_PATH="${RUNNER_TEMP}/gitleaks-${GITLEAKS_VERSION}/gitleaks.tar.gz"
           bash .github/scripts/gitleaks.sh \
             "${RUNNER_TEMP}/gitleaks-${GITLEAKS_VERSION}/gitleaks" \
             "$GITHUB_WORKSPACE" "${RUNNER_TEMP}/gitleaks-report"
