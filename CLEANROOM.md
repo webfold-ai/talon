@@ -5,7 +5,7 @@ copying upstream source (maintainers' statement).** This is **OWNER-STATED and U
 process record (who read what, when) exists in this repository, and nothing here claims formal clean-room
 status as a fact.
 
-*Not legal advice. Upstream GPL- and LGPL-licensed projects are involved; counsel review is needed.*
+Upstream GPL- and LGPL-licensed projects are involved.
 
 ## Prior work this repository reimplements
 

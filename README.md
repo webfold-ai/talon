@@ -76,5 +76,3 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.
 
 Licensed under [Apache-2.0](LICENSE), subject to the `talon` note above. See [NOTICE](NOTICE) and [ATTRIBUTION.md](ATTRIBUTION.md) (third-party rules, fixtures and unverified items) and [CLEANROOM.md](CLEANROOM.md).
 
-*Not legal advice. Lifted-code and licence findings need counsel review.*
-

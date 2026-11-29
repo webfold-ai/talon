@@ -2,7 +2,7 @@
 
 Resolved with `cargo metadata --all-features` (this repository has no committed `Cargo.lock`, so versions are whatever resolved at audit time). The two git dependencies `modelfold` and `verdict` were **not** resolved (not public; their transitive crates are listed in those repositories' own audit files), so this list is **incomplete**: **UNVERIFIED** for everything they pull in. Licence strings are the crates' own SPDX `license` fields, not independently verified.
 
-**Copyleft flag:** `indymilter` 0.2.0 is **GPL-3.0-or-later** and is reachable through the optional `milter` feature (the `talon` binary). A binary built with that feature is a combined work that may have to be distributed under the GPL; the library without the feature is not affected. Counsel review needed before any release of the `talon` binary.
+**Copyleft flag:** `indymilter` 0.2.0 is **GPL-3.0-or-later** and is reachable through the optional `milter` feature (the `talon` binary). A binary built with that feature is a combined work that may have to be distributed under the GPL; the library without the feature is not affected.
 
 | crate | version | licence | source |
 |---|---|---|---|
