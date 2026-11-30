@@ -1,5 +1,7 @@
 # talon
 
+![talon](assets/social-card.png)
+
 > **Preview build.** Research code, not published to crates.io (`publish = false`), no stability, compatibility or support guarantee, results not peer reviewed.
 
 > SangSec.lean ported to native Rust — one SecRule form for YARA / Sigma / Semgrep detection (DETECT), plus OBSERVE / ENFORCE / COMPLY / EDR / SEAL / LAW / LINT.
