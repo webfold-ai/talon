@@ -75,7 +75,9 @@ fn parse_args() -> Result<Option<Opts>, String> {
             "--overlap-threshold" => {
                 i += 1;
                 let value = args.get(i).ok_or("--overlap-threshold needs a value")?;
-                overlap_threshold = value.parse().map_err(|_| "--overlap-threshold must be a number")?;
+                overlap_threshold = value
+                    .parse()
+                    .map_err(|_| "--overlap-threshold must be a number")?;
             }
             "--fail-on" => {
                 i += 1;
@@ -84,7 +86,9 @@ fn parse_args() -> Result<Option<Opts>, String> {
             }
             "--text" => text = true,
             "--quiet" => quiet = true,
-            other if other.starts_with('-') => return Err(format!("unrecognized argument: {other}")),
+            other if other.starts_with('-') => {
+                return Err(format!("unrecognized argument: {other}"))
+            }
             other => paths.push(PathBuf::from(other)),
         }
         i += 1;

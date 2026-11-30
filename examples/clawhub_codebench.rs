@@ -6,12 +6,12 @@
 //! Run:
 //!   cargo run --release --example clawhub_codebench -p sangsec -- /tmp/clawhub/data/test.jsonl [--order=N]
 
-use wirefold::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
 use sangsec::agentsec::{AgentScanner, ClawHubSkill, ScannerConfig, Verdict};
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::time::Instant;
+use wirefold::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
 
 fn str_field_val(fields: &[(String, SyntaxTerm)], key: &str) -> Option<String> {
     fields.iter().find(|(k, _)| k == key).and_then(|(_, v)| {

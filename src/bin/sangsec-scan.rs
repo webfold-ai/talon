@@ -26,6 +26,11 @@
 //! mapping. It stays available for a caller with real structured event logs.
 
 use anyhow::{bail, Context, Result};
+use sangsec::web::adapters::{InputKind, DEFAULT_MAX_BODY_BYTES, DEFAULT_MAX_INPUT_BYTES};
+use sangsec::web::cli::WebCliOptions;
+use sangsec::web::report::Format;
+use sangsec::web::rules::{RuleSet, Severity as WebSeverity};
+use sangsec::web::util::Date;
 use sangsec::{fires, hit, lift, Cond, SecRule, Severity};
 use serde_json::json;
 use std::fs;
@@ -188,7 +193,7 @@ struct WebFlags {
     format: Format,
     output: Option<PathBuf>,
     baseline: Option<PathBuf>,
-    fail_on: Option<Severity>,
+    fail_on: Option<WebSeverity>,
     today: Option<Date>,
     max_body_bytes: usize,
     max_input_bytes: u64,
@@ -206,7 +211,7 @@ impl Default for WebFlags {
             format: Format::Jsonl,
             output: None,
             baseline: None,
-            fail_on: Some(Severity::Low),
+            fail_on: Some(WebSeverity::Low),
             today: None,
             max_body_bytes: DEFAULT_MAX_BODY_BYTES,
             max_input_bytes: DEFAULT_MAX_INPUT_BYTES,
@@ -291,7 +296,7 @@ fn parse_args() -> Result<Option<Opts>> {
                 opts.web.fail_on = if v == "none" {
                     None
                 } else {
-                    Some(Severity::parse(v).with_context(|| {
+                    Some(WebSeverity::parse(v).with_context(|| {
                         format!("--fail-on must be info|low|medium|high|critical|none, got {v}")
                     })?)
                 };

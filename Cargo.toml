@@ -15,14 +15,14 @@ anyhow = "1"
 # wirefold is the codec (codec::syntax, msgpack); apeiron is the map (Table), tregex and crypto
 apeiron = { git = "https://github.com/webfold-ai/apeiron", rev = "71bafb5e7faaabf9913bf8540edb419b2bc07dfd" }
 wirefold = { git = "https://github.com/webfold-ai/wirefold", rev = "c4e9b7d066b2a4e285baa1b7dc9b1ed7db1ebba7", features = ["syntax"] }
-modelfold = { git = "https://github.com/webfold-ai/modelfold", rev = "644ee951ccbb18a3844f3ec73b213666291a9bfd" }
+modelfold = { git = "https://github.com/webfold-ai/modelfold", rev = "6b6189d45569337e05a6433ac63756ed8d81bad1" }
 # TIM-SPEC.md T4: advisory-only SOC-dashboard category label for EDR findings
 # (see `edr_pass`/`EdrFinding::soc_category`). The `verdict` crate (formerly
 # referenced as `tim`) resolves `modelfold` from the same GitHub source
 # as this crate, so modelfold compiles once; `verdict`'s public API
 # (`Choice`/`Engine`/`Verdict`/`Example`/`Error`) never leaks a `modelfold` type
 # regardless.
-verdict = { git = "https://github.com/webfold-ai/verdict", rev = "e37dee4843c4feebfbfb89712f6212b1b0bf5e5f" }
+verdict = { git = "https://github.com/webfold-ai/verdict", rev = "662b292e9a6a9e2c623d4d603ff5f356d433905d" }
 tracing = "0.1"
 regex = "1"
 serde = "1"

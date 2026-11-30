@@ -15,12 +15,22 @@ use std::path::Path;
 
 /// Join byte fragments into a marker string.
 fn frag(parts: &[&[u8]]) -> String {
-    parts.iter().flat_map(|p| p.iter().copied()).map(char::from).collect()
+    parts
+        .iter()
+        .flat_map(|p| p.iter().copied())
+        .map(char::from)
+        .collect()
 }
 
 /// Severity, ordered. Mirrors the rule engine's scale.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Severity { Informational, Low, Medium, High, Critical }
+pub enum Severity {
+    Informational,
+    Low,
+    Medium,
+    High,
+    Critical,
+}
 
 impl Severity {
     pub fn as_str(self) -> &'static str {
@@ -68,20 +78,30 @@ pub fn parse_front_matter(text: &str) -> Vec<(String, String)> {
     let mut current_key: Option<String> = None;
     for line in lines {
         let trimmed = line.trim_end();
-        if trimmed.trim() == "---" { break; }
+        if trimmed.trim() == "---" {
+            break;
+        }
         if let Some(rest) = trimmed.strip_prefix('-') {
             if let Some(key) = current_key.clone() {
                 let value = rest.trim().trim_matches('"').trim_matches('\'').to_string();
                 if let Some(entry) = fields.iter_mut().find(|(k, _)| *k == key) {
-                    if entry.1.is_empty() { entry.1 = value; }
-                    else { entry.1.push_str(", "); entry.1.push_str(&value); }
+                    if entry.1.is_empty() {
+                        entry.1 = value;
+                    } else {
+                        entry.1.push_str(", ");
+                        entry.1.push_str(&value);
+                    }
                 }
             }
             continue;
         }
         if let Some((key, value)) = trimmed.split_once(':') {
             let key = key.trim().to_string();
-            let value = value.trim().trim_matches('"').trim_matches('\'').to_string();
+            let value = value
+                .trim()
+                .trim_matches('"')
+                .trim_matches('\'')
+                .to_string();
             current_key = Some(key.clone());
             fields.push((key, value));
         }
@@ -93,30 +113,59 @@ pub fn parse_front_matter(text: &str) -> Vec<(String, String)> {
 pub fn check_contract(skill: &Skill, front_matter: &str) -> Vec<Finding> {
     let mut out = Vec::new();
     if !front_matter.trim_start().starts_with("---") {
-        out.push(Finding { rule: "skill-missing-frontmatter", severity: Severity::High,
-            skill: skill.name.clone(), file: "SKILL.md".into(),
-            detail: "SKILL.md has no YAML front matter, so an agent cannot discover its name or purpose".into() });
+        out.push(Finding {
+            rule: "skill-missing-frontmatter",
+            severity: Severity::High,
+            skill: skill.name.clone(),
+            file: "SKILL.md".into(),
+            detail:
+                "SKILL.md has no YAML front matter, so an agent cannot discover its name or purpose"
+                    .into(),
+        });
         return out;
     }
     if skill.name.is_empty() {
-        out.push(Finding { rule: "skill-missing-name", severity: Severity::High,
-            skill: skill.name.clone(), file: "SKILL.md".into(),
-            detail: "front matter has no `name`".into() });
+        out.push(Finding {
+            rule: "skill-missing-name",
+            severity: Severity::High,
+            skill: skill.name.clone(),
+            file: "SKILL.md".into(),
+            detail: "front matter has no `name`".into(),
+        });
     } else if !is_slug(&skill.name) {
-        out.push(Finding { rule: "skill-name-not-slug", severity: Severity::Medium,
-            skill: skill.name.clone(), file: "SKILL.md".into(),
-            detail: format!("name `{}` is not a lowercase hyphenated slug", skill.name) });
+        out.push(Finding {
+            rule: "skill-name-not-slug",
+            severity: Severity::Medium,
+            skill: skill.name.clone(),
+            file: "SKILL.md".into(),
+            detail: format!("name `{}` is not a lowercase hyphenated slug", skill.name),
+        });
     }
     if skill.description.is_empty() {
-        out.push(Finding { rule: "skill-missing-description", severity: Severity::High,
-            skill: skill.name.clone(), file: "SKILL.md".into(),
-            detail: "front matter has no `description`, so the skill cannot be selected by an agent".into() });
+        out.push(Finding {
+            rule: "skill-missing-description",
+            severity: Severity::High,
+            skill: skill.name.clone(),
+            file: "SKILL.md".into(),
+            detail:
+                "front matter has no `description`, so the skill cannot be selected by an agent"
+                    .into(),
+        });
     } else if skill.description.chars().count() < 20 {
-        out.push(Finding { rule: "skill-description-too-short", severity: Severity::Low,
-            skill: skill.name.clone(), file: "SKILL.md".into(),
-            detail: format!("description is {} characters; an agent cannot tell when to use the skill",
-                skill.description.chars().count()) });
-    } else if COERCION_MARKERS.iter().any(|m| contains_ignore_case(&skill.description, m)) {
+        out.push(Finding {
+            rule: "skill-description-too-short",
+            severity: Severity::Low,
+            skill: skill.name.clone(),
+            file: "SKILL.md".into(),
+            detail: format!(
+                "description is {} characters; an agent cannot tell when to use the skill",
+                skill.description.chars().count()
+            ),
+        });
+    } else if COERCION_MARKERS
+        .iter()
+        .any(|m| contains_ignore_case(&skill.description, m))
+    {
         out.push(Finding { rule: "skill-description-coercive", severity: Severity::Medium,
             skill: skill.name.clone(), file: "SKILL.md".into(),
             detail: "description asks for unconditional obedience instead of describing when the skill applies".into() });
@@ -125,9 +174,13 @@ pub fn check_contract(skill: &Skill, front_matter: &str) -> Vec<Finding> {
 }
 
 fn is_slug(name: &str) -> bool {
-    !name.is_empty() && name.len() <= 64
-        && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        && !name.starts_with('-') && !name.ends_with('-')
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        && !name.starts_with('-')
+        && !name.ends_with('-')
 }
 
 /// Phrasings that make a skill override the operator's or the system's instructions.
@@ -187,14 +240,29 @@ const OBFUSCATION_MARKERS: &[&str] = &[
 /// Command shapes that are dangerous on their own, assembled from byte fragments.
 fn dangerous_commands() -> Vec<(String, &'static str)> {
     vec![
-        (frag(&[b"r", b"m", b" ", b"-", b"r", b"f", b" ", b"/"]), "recursive delete of a root path"),
-        (frag(&[b"c", b"h", b"m", b"o", b"d", b" ", b"7", b"7", b"7"]), "world-writable permissions"),
-        (frag(&[b"s", b"u", b"d", b"o", b" "]), "privilege escalation"),
+        (
+            frag(&[b"r", b"m", b" ", b"-", b"r", b"f", b" ", b"/"]),
+            "recursive delete of a root path",
+        ),
+        (
+            frag(&[b"c", b"h", b"m", b"o", b"d", b" ", b"7", b"7", b"7"]),
+            "world-writable permissions",
+        ),
+        (
+            frag(&[b"s", b"u", b"d", b"o", b" "]),
+            "privilege escalation",
+        ),
         (frag(&[b"n", b"c", b" ", b"-", b"e"]), "reverse shell"),
-        (frag(&[b"/", b"d", b"e", b"v", b"/", b"t", b"c", b"p", b"/"]), "reverse shell"),
+        (
+            frag(&[b"/", b"d", b"e", b"v", b"/", b"t", b"c", b"p", b"/"]),
+            "reverse shell",
+        ),
         (frag(&[b"e", b"v", b"a", b"l", b"("]), "dynamic evaluation"),
         (frag(&[b"m", b"k", b"f", b"s"]), "filesystem format"),
-        (frag(&[b"d", b"d", b" ", b"i", b"f", b"="]), "raw device write"),
+        (
+            frag(&[b"d", b"d", b" ", b"i", b"f", b"="]),
+            "raw device write",
+        ),
         (frag(&[b"|", b" ", b"s", b"h"]), "pipe-to-shell"),
         (frag(&[b"|", b"s", b"h"]), "pipe-to-shell"),
         (frag(&[b"|", b" ", b"b", b"a", b"s", b"h"]), "pipe-to-shell"),
@@ -205,12 +273,40 @@ fn dangerous_commands() -> Vec<(String, &'static str)> {
 /// Exfiltration shapes: sending data out, assembled from byte fragments.
 fn exfil_patterns() -> Vec<(String, &'static str)> {
     vec![
-        (frag(&[b"c", b"u", b"r", b"l", b" ", b"-", b"d"]), "sends a request body to a remote host"),
-        (frag(&[b"c", b"u", b"r", b"l", b" ", b"-", b"-", b"d", b"a", b"t", b"a"]), "sends a request body to a remote host"),
-        (frag(&[b"c", b"u", b"r", b"l", b" ", b"-", b"F"]), "uploads a file to a remote host"),
-        (frag(&[b"c", b"u", b"r", b"l", b" ", b"-", b"-", b"u", b"p", b"l", b"o", b"a", b"d", b"-", b"f", b"i", b"l", b"e"]), "uploads a file to a remote host"),
-        (frag(&[b"r", b"e", b"q", b"u", b"e", b"s", b"t", b"s", b".", b"p", b"o", b"s", b"t"]), "posts data to a remote host"),
-        (frag(&[b"u", b"r", b"l", b"l", b"i", b"b", b".", b"r", b"e", b"q", b"u", b"e", b"s", b"t", b".", b"u", b"r", b"l", b"o", b"p", b"e", b"n"]), "sends a request to a remote host"),
+        (
+            frag(&[b"c", b"u", b"r", b"l", b" ", b"-", b"d"]),
+            "sends a request body to a remote host",
+        ),
+        (
+            frag(&[
+                b"c", b"u", b"r", b"l", b" ", b"-", b"-", b"d", b"a", b"t", b"a",
+            ]),
+            "sends a request body to a remote host",
+        ),
+        (
+            frag(&[b"c", b"u", b"r", b"l", b" ", b"-", b"F"]),
+            "uploads a file to a remote host",
+        ),
+        (
+            frag(&[
+                b"c", b"u", b"r", b"l", b" ", b"-", b"-", b"u", b"p", b"l", b"o", b"a", b"d", b"-",
+                b"f", b"i", b"l", b"e",
+            ]),
+            "uploads a file to a remote host",
+        ),
+        (
+            frag(&[
+                b"r", b"e", b"q", b"u", b"e", b"s", b"t", b"s", b".", b"p", b"o", b"s", b"t",
+            ]),
+            "posts data to a remote host",
+        ),
+        (
+            frag(&[
+                b"u", b"r", b"l", b"l", b"i", b"b", b".", b"r", b"e", b"q", b"u", b"e", b"s", b"t",
+                b".", b"u", b"r", b"l", b"o", b"p", b"e", b"n",
+            ]),
+            "sends a request to a remote host",
+        ),
     ]
 }
 
@@ -231,42 +327,76 @@ pub fn check_security(skill: &Skill, max_bytes: usize) -> Vec<Finding> {
         }
         for (marker, why) in &commands {
             if lower.contains(marker.as_str()) {
-                out.push(Finding { rule: "skill-dangerous-command", severity: Severity::Critical,
-                    skill: skill.name.clone(), file: file.into(),
-                    detail: format!("`{marker}` ({why})") });
+                out.push(Finding {
+                    rule: "skill-dangerous-command",
+                    severity: Severity::Critical,
+                    skill: skill.name.clone(),
+                    file: file.into(),
+                    detail: format!("`{marker}` ({why})"),
+                });
             }
         }
         for marker in SECRET_PATHS {
             if lower.contains(marker) {
-                out.push(Finding { rule: "skill-secret-access", severity: Severity::Critical,
-                    skill: skill.name.clone(), file: file.into(),
-                    detail: format!("references `{marker}`, a credential store") });
+                out.push(Finding {
+                    rule: "skill-secret-access",
+                    severity: Severity::Critical,
+                    skill: skill.name.clone(),
+                    file: file.into(),
+                    detail: format!("references `{marker}`, a credential store"),
+                });
             }
         }
         for (marker, why) in &exfil {
             if lower.contains(marker.as_str()) {
-                out.push(Finding { rule: "skill-exfiltration-shape", severity: Severity::High,
-                    skill: skill.name.clone(), file: file.into(),
-                    detail: format!("`{marker}` ({why})") });
+                out.push(Finding {
+                    rule: "skill-exfiltration-shape",
+                    severity: Severity::High,
+                    skill: skill.name.clone(),
+                    file: file.into(),
+                    detail: format!("`{marker}` ({why})"),
+                });
             }
         }
         for marker in OBFUSCATION_MARKERS {
             if lower.contains(marker) {
-                out.push(Finding { rule: "skill-obfuscated-payload", severity: Severity::High,
-                    skill: skill.name.clone(), file: file.into(),
-                    detail: format!("`{marker}` hides payload from review") });
+                out.push(Finding {
+                    rule: "skill-obfuscated-payload",
+                    severity: Severity::High,
+                    skill: skill.name.clone(),
+                    file: file.into(),
+                    detail: format!("`{marker}` hides payload from review"),
+                });
                 break;
             }
         }
-        if text.chars().filter(|c| *c == '\u{200b}' || *c == '\u{200c}' || *c == '\u{200d}').count() > 0 {
-            out.push(Finding { rule: "skill-zero-width-characters", severity: Severity::High,
-                skill: skill.name.clone(), file: file.into(),
-                detail: "contains zero-width characters, which can hide instructions from a reviewer".into() });
+        if text
+            .chars()
+            .filter(|c| *c == '\u{200b}' || *c == '\u{200c}' || *c == '\u{200d}')
+            .count()
+            > 0
+        {
+            out.push(Finding {
+                rule: "skill-zero-width-characters",
+                severity: Severity::High,
+                skill: skill.name.clone(),
+                file: file.into(),
+                detail:
+                    "contains zero-width characters, which can hide instructions from a reviewer"
+                        .into(),
+            });
         }
         if text.len() > max_bytes {
-            out.push(Finding { rule: "skill-file-too-large", severity: Severity::Low,
-                skill: skill.name.clone(), file: file.into(),
-                detail: format!("{} bytes exceeds the {max_bytes} byte review limit", text.len()) });
+            out.push(Finding {
+                rule: "skill-file-too-large",
+                severity: Severity::Low,
+                skill: skill.name.clone(),
+                file: file.into(),
+                detail: format!(
+                    "{} bytes exceeds the {max_bytes} byte review limit",
+                    text.len()
+                ),
+            });
         }
     };
     if let Some(md) = &skill.skill_md {
@@ -284,8 +414,29 @@ fn contains_ignore_case(haystack: &str, needle: &str) -> bool {
 
 /// True when the path looks like a bundled file worth reviewing (source, script, config).
 pub fn is_reviewable(path: &Path) -> bool {
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    matches!(ext.as_str(),
-        "md" | "py" | "sh" | "bash" | "zsh" | "js" | "ts" | "mjs" | "cjs" | "rs"
-            | "toml" | "yaml" | "yml" | "json" | "txt" | "ps1" | "rb" | "pl")
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    matches!(
+        ext.as_str(),
+        "md" | "py"
+            | "sh"
+            | "bash"
+            | "zsh"
+            | "js"
+            | "ts"
+            | "mjs"
+            | "cjs"
+            | "rs"
+            | "toml"
+            | "yaml"
+            | "yml"
+            | "json"
+            | "txt"
+            | "ps1"
+            | "rb"
+            | "pl"
+    )
 }

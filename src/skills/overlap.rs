@@ -105,7 +105,10 @@ pub fn name_collisions(skills: &[Skill]) -> Vec<(String, Vec<String>)> {
             .or_default()
             .push(skill.dir.clone());
     }
-    by_name.into_iter().filter(|(_, dirs)| dirs.len() > 1).collect()
+    by_name
+        .into_iter()
+        .filter(|(_, dirs)| dirs.len() > 1)
+        .collect()
 }
 
 #[cfg(test)]
@@ -140,11 +143,15 @@ mod tests {
         let pairs = find_overlaps(&[a, b, c], 0.5, 3);
         let near = pairs
             .iter()
-            .find(|p| (p.left == "alpha" && p.right == "beta") || (p.left == "beta" && p.right == "alpha"))
+            .find(|p| {
+                (p.left == "alpha" && p.right == "beta") || (p.left == "beta" && p.right == "alpha")
+            })
             .expect("the two near-identical skills are reported");
         assert!(near.similarity > 0.5, "{near:?}");
         assert!(
-            !pairs.iter().any(|p| p.right == "gamma" || p.left == "gamma"),
+            !pairs
+                .iter()
+                .any(|p| p.right == "gamma" || p.left == "gamma"),
             "an unrelated skill must not be reported as overlapping: {pairs:?}"
         );
     }
