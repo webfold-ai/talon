@@ -195,7 +195,7 @@
         "ops": [
           {
             "op": "append_body",
-            "text": "<script>Stripe(\"sk_test_m7h63LKY6Q6JgChVrG1oZb3O\")</script>"
+            "text": "<script>Stripe(\"sk_te<~>st_4Bq7Lm2Xz9Rt5Vc8Wd3NyP6K\")</script>"
           }
         ]
       }
