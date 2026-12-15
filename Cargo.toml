@@ -1,6 +1,6 @@
 [package]
 name = "sangsec"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "Apache-2.0"
 description = "One SecRule form for YARA, Sigma and Semgrep detection (DETECT), plus OBSERVE/ENFORCE/COMPLY/EDR/SEAL/LAW/LINT. Shared by talon, opsfold, and syndesi so the same rule-firing logic exists exactly once. Includes the talon mail-security adapter (PMG SMTP filter)."
