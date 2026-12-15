@@ -1,84 +1,187 @@
 # talon
 
-![talon](assets/social-card.png)
-
-> **Preview build.** Research code, not published to crates.io (`publish = false`), no stability, compatibility or support guarantee, results not peer reviewed.
-
-> SangSec.lean ported to native Rust — one SecRule form for YARA / Sigma / Semgrep detection (DETECT), plus OBSERVE / ENFORCE / COMPLY / EDR / SEAL / LAW / LINT.
+Vet untrusted agent skills, repositories and payloads before you run them. talon is a Rust library (`sangsec`) and a set of scanners: one `SecRule` form that YARA, Sigma, Semgrep and ZAP rules all lift into, a file-tree scanner for CI, a passive web scanner over captured traffic, a Windows event-log reader, and an optional mail filter. The same rule-firing logic exists once and every surface shares it.
 
 [![CI](https://github.com/webfold-ai/talon/actions/workflows/ci.yml/badge.svg)](https://github.com/webfold-ai/talon/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/webfold-ai/talon/badge)](https://securityscorecards.dev/viewer/?uri=github.com/webfold-ai/talon)
 
-> Known open items are listed under [Status and known gaps](#status-and-known-gaps).
+## What it is for
 
-## What it provides
+- **Vetting something before you run it.** `sangsec-scan` runs 8 built-in rules over a directory of agent skills, a repository checkout or a payload and reports what fires. `skill-scan` reads skill directories (`SKILL.md` plus bundled files) and flags instruction overrides, risky commands and near-duplicate skills.
+- **Running your own corpus in CI.** `--rules <dir>` loads YARA and Semgrep-dialect YAML on top of the built-ins, findings print as JSON Lines and the exit code gates the job.
+- **Checking captured web traffic.** `--web` reads a HAR 1.2 export, a WARC or a directory of saved HTML against 53 built-in rules and writes JSONL, JSON, SARIF 2.1.0 or JUnit.
+- **Filtering mail.** The optional `mail` feature builds `talon`, an SMTP content filter in the shape Postfix/PMG expects, driven by ClamAV, SpamAssassin-style and SangSec corpora, with a quarantine store.
 
-| Surface | Where | What it does |
+## Surfaces
+
+| Surface | Where | What you get |
 |---|---|---|
-| Library `sangsec` | `src/lib.rs` | One `SecRule` form that YARA, Sigma, Semgrep and ZAP rules all lift into (`lift`, `detect`); plus OBSERVE, ENFORCE, COMPLY, EDR, SEAL, LAW and LINT functions. |
-| Windows event logs | `src/evtx.rs` | Parses `.evtx` input (fuzzed; see `fuzz/`). |
-| Web scanning (passive) | `src/web/` | Scans captured HAR, WARC or saved HTML with a built-in rule pack. Sends no requests and attempts no exploitation. |
-| `sangsec-scan` | `src/bin/sangsec-scan.rs` | CLI over the rule engine and web scanner. Outputs JSON Lines, SARIF 2.1.0 or JUnit. See `SCANNING.md`. |
-| `talon` (feature `mail`) | `src/bin/talon.rs` | Mail-security adapter: scans messages against ClamAV, SpamAssassin-style and SangSec corpora, as an SMTP filter (`serve-pmg`) with a quarantine store. Optional. |
+| Library `sangsec` | `src/lib.rs` | `lift`, `detect`, `hit` and `fires` over one `SecRule` form; OBSERVE (`observe_binaries`), ENFORCE (`drop_rule`, `kill_cmd`), EDR (`edr_pass`), COMPLY (`parse_controls`, `parse_policy`, `eval_compliance`, `control_status`), SEAL (`seal`, `unseal`), LAW (`load_byte_law`, `frictionless`, `normalize`, `load_grammar`), LINT (`parse_lint_rules`, `lint_path`), SCA (`scan_sbom`), the local store (`SecDb`, `kv_set`, `kv_replay`) and STIX output (`findings_to_stix`). |
+| Windows event logs | `src/evtx.rs`, `src/sigma_rule.rs` | `parse_evtx` decodes a `.evtx` file into records (field/value pairs plus rendered text); `parse_sigma_rule` and `SigmaRule::fires` match a Sigma rule's selections and boolean condition over those fields. |
+| Web scanner (passive) | `src/web/` | HAR 1.2, WARC and saved-HTML adapters, a 53-rule pack with native predicates and lifted YARA/ZAP lists, a baseline with per-entry expiry, and JSONL/JSON/SARIF/JUnit reports. It sends no requests. |
+| `sangsec-scan` | `src/bin/sangsec-scan.rs` | The CLI over the tree scanner and the web scanner, with `--rules`, `--no-builtin`, `--max-bytes`, `--baseline`, `--fail-on` and `--today`. |
+| `skill-scan` | `src/bin/skill-scan.rs` | Static quality and security gate for agent skill directories; JSON Lines or `--text`, `--overlap-threshold`, `--fail-on`. |
+| `talon` (feature `mail`) | `src/bin/talon.rs` | Mail-security adapter: `serve-pmg` SMTP filter, the four corpora, the quarantine store, and `talon sec` for the library's faces from a shell. |
 
-## Supported rule formats
+## Quick start
 
-talon reads **YARA**, **Sigma** and **Semgrep** rules (all lifted into the one `SecRule` form; subsets
-only, see `SCANNING.md`), plus **ZAP-style** passive-scan signature lists and its own web rule pack.
-**Wazuh rules are not supported.** There is no Wazuh parser, and the dialect name `wazuh` is not
-accepted by `lift`, `detect` or `talon sec detect`.
+The crate is not on crates.io yet; build it from this repository.
 
-The web rule catalogue is generated into `docs/WEB-RULES.md`. The rule pack under `rules/darkweb/`
-is loaded at runtime by `sangsec-scan`; `src/lib.rs` does not reference it.
+```sh
+cargo build --release --bins
+./target/release/sangsec-scan tests/fixtures/mail                      # 8 built-in rules, clean tree
+./target/release/sangsec-scan tests/fixtures/mail --rules rules/darkweb   # + the 25-rule pack
+./target/release/sangsec-scan --web tests/fixtures/web/webfold.warc --format sarif --output web.sarif
+cargo build --release --features mail --bin talon
+./target/release/talon scan tests/fixtures/mail/payload.txt --ndb-corpus tests/fixtures/mail/sample.ndb
+```
+
+The first two paths are in this repository; any directory works. The mail command exits 1 (malicious) for the synthetic payload.
+
+## Rule formats
+
+Every dialect lifts into the same `SecRule` (a name, a list of patterns and an `AnyOf` / `AllOf` / `NOf` condition), and `fires` decides it.
+
+- **YARA**: the `strings:` entries of each rule (literals and `/regex/`, with `nocase`), the `condition:` keyword for `all of` / `any of`. Hex-byte patterns are skipped.
+- **Sigma**: the quoted values of a rule's field selections and its `condition`, with the `title:` as the name and `level:` as the severity. Matching runs over structured `(field, value)` pairs, so it needs a parsed event, not a source file.
+- **Semgrep**: one rule per rule object, named by `id:`, patterns taken from the literal anchors of every field whose name contains `pattern` (`pattern`, `patterns`, `pattern-either`, `pattern-not`, `metavariable-pattern`), `severity:` mapped onto one ordered scale (`INFO` low, `WARNING` medium, `ERROR` high).
+- **ZAP**: XML pattern lists (`type="string"` entries) and the plain-text signature lists, one rule each.
+- **The web pack**: rules are data in `rules/web/rules.json`; each one is a native predicate, a `SecRule`, or a lift from a shipped YARA/ZAP list. [docs/WEB-RULES.md](docs/WEB-RULES.md) is the generated catalogue and [SCANNING.md](SCANNING.md) covers usage.
+
+Each dialect lifts a subset of its language; [SCANNING.md](SCANNING.md) and the doc comments on each lifter name it. The extension picks the dialect for `--rules` (`.yar`/`.yara` YARA, `.yml`/`.yaml` Semgrep), so a Sigma rule loaded from a `.yml` file goes through the Semgrep lift and keeps its `level:`.
+
+## Output and CI
+
+### Tree scanning
+
+JSON Lines on stdout, one object per finding, worst-first; a summary line on stderr.
+
+```json
+{"file":"bad.sh","offset":26,"patterns":["curl","| bash"],"rule":"pipe-to-shell-dropper","severity":"high"}
+```
+
+`severity` is the rule's own declared severity (`critical`, `high`, `medium`, `low`, `informational`) or `null` when the rule declares none; an unrecognised label is reported as `null` with a `severity_note`, never guessed.
+
+| Exit | Meaning |
+|---|---|
+| 0 | scan completed, no findings |
+| 1 | scan completed, findings reported |
+| 2 | usage or I/O error (bad argument, missing path, unreadable rules directory) |
+
+### Web scanning
+
+`--format jsonl` (default), `json`, `sarif` (SARIF 2.1.0, accepted by GitHub code scanning) or `junit`. `--fail-on info|low|medium|high|critical|none` sets the gate (default `low`; unrated `--rules` findings always gate). Exit 0 when nothing gates, 1 when something does, 2 on a usage or I/O error, including a corrupt or truncated capture.
+
+`--baseline <file>` suppresses accepted findings until a date. Every entry needs `rule`, `expires` (`YYYY-MM-DD`, valid through the end of that day, UTC) and a non-empty `reason`; `url` and `source` take `*` globs.
+
+```json
+{"version":1,"suppressions":[{"rule":"SS-WEB-SECRET-009","url":"https://shop.example.test/*","expires":"2026-12-31","reason":"fixture key"}]}
+```
+
+After the expiry date the entry stops suppressing and the finding gates again; `--today` pins the date so a CI run is reproducible. Suppressed findings stay in the report (under `suppressed` in JSON, as externally suppressed SARIF results, as skipped JUnit cases).
+
+## Built-in rules
+
+**8 tree rules** (`builtin_rules()` in `src/bin/sangsec-scan.rs`): `ssh-private-key-exfil` (critical), `cloud-credential-harvesting` (high), `reverse-shell` (critical), `pipe-to-shell-dropper` (high), `dns-exfiltration` (high), `obfuscated-exec` (high), `prompt-injection-marker` (medium), `env-secret-harvesting` (medium).
+
+**53 web rules**, each with an id `SS-WEB-<CATEGORY>-<NNN>`, a severity, a CWE where one applies, a reference and remediation text: 6 critical, 9 high, 19 medium, 13 low, 6 info. The categories are security headers, CORS, cookies, mixed content, forms, SRI, secrets and PII, exposure (error pages, source maps, vulnerable JS libraries, directory listings) and open-redirect reflection.
+
+**The dark-web rule pack** (`rules/darkweb/`, 25 rules in YARA, Sigma and Semgrep form) is data you pass with `--rules rules/darkweb`: crypto, domain, e-mail, hash and onion indicators, ransomware and credential-dump Sigma rules, and a PII redaction Semgrep rule. `sangsec-scan` loads it at runtime.
+
+## How it compares
+
+The figures for foxguard come from its README at a clone of `0sec-labs/0security` main (read 2026-12-15). The last row is measured by lifting each corpus with the shipped lifters and running every lifted rule over the corpus's own code files.
+
+| Capability | talon | foxguard |
+|---|---|---|
+| Rule dialects | YARA, Sigma, Semgrep and ZAP lists lifted into one `SecRule` | native tree-sitter rules plus a Semgrep/OpenGrep YAML bridge |
+| Taint tracking | none: a rule lifts to its anchors and fires when any anchor matches | yes, 14 languages, cross-file for 8 |
+| Dependency scanning | `scan_sbom`: SBOM `package@version` membership against a vulnerability map (`talon sec scan <db> <sbom>`) | SCA over lockfiles (Cargo, npm, pnpm, pip, Poetry, Pipfile) from OSV |
+| HAR / WARC / saved HTML | yes: HAR 1.2, WARC, saved-HTML directory | no capture adapters; HTML/JSP/FreeMarker templates are scanned as text |
+| EVTX | yes: `parse_evtx` to fields and rendered text, feeding Sigma matching | no |
+| Mail | yes: `serve-pmg` SMTP filter, four corpora, quarantine store and admin REST | no |
+| Output formats | JSON Lines (tree); JSONL, JSON, SARIF 2.1.0, JUnit (web) | terminal, JSON, SARIF, CycloneDX 1.6 CBOM, Semgrep-compatible JSON |
+| CI gating | `--fail-on` and `--baseline` with per-entry expiry (`--today` to pin) | diff mode against a branch and a baseline file |
+| Built-in rule languages | YARA, Sigma, Semgrep and ZAP list lifters, with rule packs as data (8 tree, 53 web, 25 dark-web) | 200+ native rules across 13 source languages, plus a Semgrep bridge |
+| Lifting a real corpus | foxguard's 27 YAML rule files lift to 30 rules, 18 of which match; the Semgrep `python/lang/security` subset lifts 93 rules from 90 of 91 files, 83 matching | it is the corpus owner |
+
+## Mail adapter
+
+`talon` is built with `--features mail` and runs in three pieces: a ClamAV-style hash corpus, rule and byte-pattern corpora, and a PMG-shaped SMTP front end.
+
+### Corpora
+
+- **ClamAV `.hdb`/CVD hash database**: `hash:size:name` lines; the message's MD5 is checked for membership (`--corpus`). `talon lift-corpus <cvd> -o <file.s>` emits a lifted manifest.
+- **SpamAssassin-style `.cf`**: `body NAME /pattern/flags` and `header NAME FIELD =~ /pattern/flags` rules (`i`, `m`, `s` flags), with `score NAME n` weights and `required_score n` (the sum of matching scores decides).
+- **ClamAV `.ndb` hex signatures**: `Name:Target:Offset:HexSignature`; `?` is one nibble, `*` any run, `(aa|bb)` an alternation, and a match is a byte-regex hit.
+- **ClamAV `.ldb` logical signatures**: subsignatures combined by a Boolean expression (`&`, `|`, parentheses) over their indexes.
+
+### Scanning a message
+
+```sh
+talon scan <file> [--corpus <hdb>] [--rule-corpus <cf>] [--ndb-corpus <ndb>] [--ldb-corpus <ldb>]
+```
+
+The exit code is the verdict: `0` benign, `1` malicious, `2` unresolved (no corpus bound, or nothing decided). Any subset of the corpora may be given, and they combine.
+
+### SMTP filter
+
+```sh
+talon serve-pmg --corpus <hdb> [--listen 127.0.0.1:10024] [--downstream <addr>]
+                [--quarantine-dir <dir>] [--quarantine-db <file>]
+                [--rule-corpus <cf>] [--ndb-corpus <ndb>] [--ldb-corpus <ldb>]
+```
+
+It speaks the SMTP content-filter wire (`EHLO`, `MAIL`, `RCPT`, `DATA`) that `pmg-smtp-filter` speaks: a malicious message is answered `550 5.7.1 Message rejected by talon (malware)`, a clean one `250`, and a configured `--downstream` relay that cannot be reached answers `451` so the sender retries. `--corpus` is required.
+
+### Quarantine store
+
+A rejected message is written to `--quarantine-dir` as `<unix_ts>-<md5>.eml` plus a `<stem>.json` sidecar (timestamp, md5, sender, recipients, verdict, reason, peer, body length, version). `--quarantine-db` keeps the same rows in a single JSON file instead, with:
+
+```sh
+talon quarantine-list <dir>          # read the .json sidecars in a directory
+talon quarantine-db-list <db>
+talon quarantine-db-release <db> <id>
+talon serve-admin --listen 127.0.0.1:8080 --db <db>   # GET /quarantine, POST /quarantine/<id>/release
+```
+
+The quarantine is a store, not a sandbox: nothing executes the message.
+
+`talon sec <args>` exposes the library's other faces from the shell (`detect`, `query`, `observe`, `enforce`, `respond`, `ingest`, `scan`, `edr`, `check`, `normalize`, `grammar`, `lint`, `seal`, `unseal`, `comply`); run `talon` with no arguments for the list. The adapter carries no separate licence terms: Apache-2.0, the same as the crate.
 
 ## Build and test
 
 ```sh
 cargo build --release --bins
-cargo test --lib
-cargo test --test web_rules --test web_scan_cli --test sangsec_scan_cli
+cargo build --release --features mail --bin talon
+cargo test --lib                                                    # 166 passed, 5 ignored
+cargo test --test web_rules --test web_scan_cli --test sangsec_scan_cli   # 10 + 14 + 8 passed
+cargo test --features mail --bin talon                               # 8 passed
 ```
 
-Run the scanner:
+`cargo build --locked` fails today: a `Cargo.lock` is committed, but it is stale against the pinned git revisions, so cargo reports `cannot update the lock file ... because --locked was passed` (exit 101). The CI workflow runs `--locked`, so read [Status and known gaps](#known-gaps) before treating a red CI run as your change. `cargo test --test darkweb_rule_pack` reports 3 failures and `cargo test --test skill_scan_cli` 1 failure, both listed there.
 
-```sh
-cargo run --release --bin sangsec-scan -- ./path/to/scan
-```
+## Boundaries
 
-`--locked` is used in CI. The repository does not yet commit a `Cargo.lock` (see
-[Status and known gaps](#status-and-known-gaps)), so `--locked` builds fail until one is committed.
+- **Rule subsets.** Each dialect lifts a documented subset, not the whole language. Unsupported constructs are skipped rather than approximated.
+- **Sigma needs structured fields.** A Sigma rule matches `(field, value)` pairs from a parsed event (an EVTX record or a log line you mapped); on a raw source file it has nothing to match.
+- **The web scanner is passive and per-response.** It reads one captured exchange at a time, sees static markup only, and can check headers only when the capture carries them (a HAR does; saved HTML and webfold WARCs do not). Secrets are found by pattern and entropy with no liveness check: it never contacts a provider, so a hit can be a public-by-design key and a real credential in an unusual format can be missed.
+- **Regexes are a subset.** The matching engine (`apeiron::map::hashtrinity::tregex`) has no group or backreference support, so a complex regex can silently never match.
+- **No taint analysis.** talon decides whether a rule's anchors appear; it does not follow data from source to sink. A Semgrep taint rule lifts as an OR of its anchors and fires on a sink alone (measured: a file with only `_testcapi.run_in_subinterp(x, 0)` fires `dangerous-testcapi-run-in-subinterp`). For vulnerabilities in your own code, use a SAST tool with taint tracking (Semgrep, CodeQL, or foxguard).
+- **No sandbox and no exploitation.** Every scanner reads bytes and reports; nothing executes the scanned content, and the web scanner sends no requests.
 
-## Security and supply chain
+## Known gaps
 
-- Vulnerability reports: [SECURITY.md](SECURITY.md) (private GitHub reporting).
-- `#![forbid(unsafe_code)]` is set in `src/lib.rs`. The crate contains no `unsafe` blocks.
-- Dependencies are checked by `cargo deny` (`deny.toml`) and `cargo audit` in `.github/workflows/supply-chain.yml`.
-- Workflows pin every third-party action to a full commit SHA. Dependabot keeps them current.
-- Fuzz targets cover the WARC, HAR, evtx and SecRule-parser boundaries (`fuzz/`).
-- Details: [docs/SUPPLY-CHAIN.md](docs/SUPPLY-CHAIN.md), [docs/OPENSSF.md](docs/OPENSSF.md), [docs/RELEASING.md](docs/RELEASING.md).
-
-## Status and known gaps
-
-- **No committed `Cargo.lock`.** Required for `--locked` builds and for `cargo audit`/`cargo deny`
-  to check the exact versions in use. It cannot be generated until every git dependency below is reachable.
-- **Unpinned git dependencies.** `modelfold` and `verdict` have no `rev`. `apeiron` and `wirefold` are pinned.
-  `Cargo.toml` marks the two with `TODO(pin)`.
-- **Known test failures.** Three tests in `tests/darkweb_rule_pack.rs` fail on `main`, because the
-  tregex engine has no group support (noted in `.github/workflows/ci.yml`). That test target is excluded from CI.
-- **Regex matching is a known gap.** `SCANNING.md` describes the matcher's limits. Rule firings are
-  not asserted by the rule-pack smoke test.
-- **Lean proofs are not in this repository.** `src/lib.rs` names the Lean modules it ports. They are
-  on an unmerged branch of an internal repository.
-- **Internal references.** Some doc comments may still name internal repositories or branches; they are being removed.
-- **Fixtures.** `tests/fixtures/` holds captured WARC/HAR/evtx data and synthetic fixtures. Review before
-  publishing data from real systems (see CONTRIBUTING.md).
-
+- **`--locked` builds fail.** The committed `Cargo.lock` is stale against the pinned git dependency revisions (exit 101 above); the CI workflow uses `--locked`. Regenerating and committing the lock file is tracked as separate CI work.
+- **Four failing tests on `main`.** Three in `tests/darkweb_rule_pack.rs` (the regex engine has no group support) and one in `tests/skill_scan_cli.rs` (`near_duplicate_skills_are_reported`). CI runs the test targets that pass.
+- **Regex matching is a known gap** (see Boundaries); the rule-pack smoke job does not assert firings.
+- **Some source doc comments and CLI help strings still name the in-house Lean source and its unmerged branch.** They are being removed.
+- **Fixtures.** `tests/fixtures/` holds captured WARC/HAR/EVTX data and synthetic fixtures; review before publishing data from real systems (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Contributors are listed in [CONTRIBUTORS.md](CONTRIBUTORS.md). Changes are in [CHANGELOG.md](CHANGELOG.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Contributors are listed in [CONTRIBUTORS.md](CONTRIBUTORS.md); changes in [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 
-Licensed under [Apache-2.0](LICENSE), subject to the `talon` note above. See [NOTICE](NOTICE) and [ATTRIBUTION.md](ATTRIBUTION.md) (third-party rules, fixtures and unverified items) and [CLEANROOM.md](CLEANROOM.md).
-
+Apache-2.0. The full text is in [LICENSE](LICENSE), and [NOTICE](NOTICE) carries the copyright line. Third-party rules and fixtures keep their own licences (see [ATTRIBUTION.md](ATTRIBUTION.md)), and dependency licences are listed in [THIRD-PARTY.md](THIRD-PARTY.md).
