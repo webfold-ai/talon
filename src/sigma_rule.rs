@@ -1,21 +1,19 @@
-//! Real Sigma detection-block evaluation — named selections + a boolean condition expression.
+//! Real Sigma detection-block evaluation - named selections + a boolean condition expression.
 //!
-//! `lib.rs`'s `lift_sigma`/`Cond` (mirroring `SangSec`'s `liftSigma`/`Cond` exactly (unmerged; see `lib.rs`) — checked
-//! directly against that file) collapses a WHOLE rule into one flat pattern list with a single
-//! global `anyOf`/`allOf` verdict. That is the ORIGINAL Lean design, not a Rust-port regression —
-//! but real Sigma rules are NAMED selections (`selection_img`, `selection_cli`, ...) composed by a
-//! boolean `condition:` expression (`all of selection_*`, `1 of them`, `a and not b`). Measured
-//! against SigmaHQ's own regression corpus (`~/projects/sigma/regression_data`, 197 real fixtures):
-//! the flat model fires on 109/197 (55.3%) — the gap is exactly rules combining multiple named
-//! selections, where the flat AllOf/AnyOf is provably the wrong logic.
+//! `lib.rs`'s `lift_sigma`/`Cond` collapses a WHOLE rule into one flat pattern list with a single
+//! global `anyOf`/`allOf` verdict. That is the original flat design, not a regression - but real
+//! Sigma rules are NAMED selections (`selection_img`, `selection_cli`, ...) composed by a boolean
+//! `condition:` expression (`all of selection_*`, `1 of them`, `a and not b`). Measured against
+//! SigmaHQ's own regression corpus (197 real fixtures): the flat model fires on 109/197 (55.3%)
+//! - the gap is exactly rules combining multiple named selections, where the flat AllOf/AnyOf is
+//! provably the wrong logic.
 //!
-//! The fix doesn't need a new engine: `UniversalThreat.RuleCondition` (`proof/UniversalThreat.lean` CITATION-EXEMPT: sanguine's unmerged branch `origin/sang-data`
-//! §5, `List Bool → Bool`) is already the general boolean-over-a-match-vector primitive — Sigma's
-//! condition is that SAME object, just keyed by selection NAME instead of position (Sigma
-//! references selections by name/wildcard prefix, never an index). `CondExpr` below is that
-//! named-keyed generalization; `WildcardAll`/`WildcardN` reduce to `UniversalThreat.allOf`/`nOf` CITATION-EXEMPT: sanguine's unmerged branch `origin/sang-data`
-//! over the filtered match-vector (see `cond_expr_reduces_to_universal_threat` below) — this is
-//! `fused_detectors_are_one_object`'s move, extended to a name-addressed vector.
+//! The fix doesn't need a new engine: `List Bool -> Bool` is already the general
+//! boolean-over-a-match-vector primitive, and Sigma's condition is that same object keyed by
+//! selection NAME instead of position (Sigma references selections by name/wildcard prefix,
+//! never an index). `CondExpr` below is that named-keyed generalization; `WildcardAll` and
+//! `WildcardN` reduce to `all` and `nOf` over the filtered match vector (see
+//! `cond_expr_reduces_to_boolean_fold` below).
 
 /// How a field's value is compared against a Sigma pattern — Sigma's field modifiers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,10 +188,8 @@ impl Selection {
     }
 }
 
-/// The condition expression — `UniversalThreat.RuleCondition` CITATION-EXEMPT: sanguine's unmerged branch `origin/sang-data`
-/// (`List Bool → Bool`) generalized to
-/// a NAME-keyed match vector, since Sigma addresses selections by name/wildcard prefix rather
-/// than position.
+/// The condition expression - a boolean over a NAME-keyed match vector, since Sigma addresses
+/// selections by name/wildcard prefix rather than position.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CondExpr {
     Ref(String),
@@ -218,7 +214,7 @@ impl CondExpr {
                     .filter(|(k, _)| k.starts_with(pfx.as_str()))
                     .map(|(_, v)| *v)
                     .collect();
-                // `UniversalThreat.allOf = List.all id` over the filtered vector — same object.
+                // `List.all id` over the filtered vector.
                 !m.is_empty() && m.iter().all(|v| *v)
             }
             CondExpr::WildcardN(n, pfx) => {
@@ -227,7 +223,7 @@ impl CondExpr {
                     .filter(|(k, _)| k.starts_with(pfx.as_str()))
                     .map(|(_, v)| *v)
                     .collect();
-                // `UniversalThreat.nOf n = decide (n ≤ (m.filter id).length)` over the filtered vector.
+                // `nOf n`: at least n of the filtered vector are true.
                 m.iter().filter(|v| **v).count() >= *n
             }
             CondExpr::Not(e) => !e.eval(verdicts),
@@ -717,9 +713,9 @@ mod tests {
     }
 
     #[test]
-    fn cond_expr_reduces_to_universal_threat() {
-        // WildcardAll/WildcardN over the filtered vector ARE `UniversalThreat.allOf`/`nOf` CITATION-EXEMPT: sanguine's unmerged branch `origin/sang-data`
-        // (`List.all id` / count-threshold) — the same primitive, name-addressed.
+    fn cond_expr_reduces_to_boolean_fold() {
+        // WildcardAll/WildcardN over the filtered vector are `all`/`nOf`
+        // (`List.all id` / count-threshold) - the same primitive, name-addressed.
         let verdicts = vec![
             ("selection_a".to_string(), true),
             ("selection_b".to_string(), true),

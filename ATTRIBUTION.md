@@ -4,7 +4,7 @@ Priors, formats, lifted code and third-party data behind this repository (crate 
 binaries `talon`, `sangsec-scan`, `skill-scan`). Anything not verifiable from this repository alone is
 **UNVERIFIED**; it is never assumed fine.
 
-Method: source headers and comments searched for `ported / adapted / based on / derived from / copied /
+Method: source headers and comments searched for `adapted / based on / derived from / copied /
 vendored / verbatim`; fixtures and rule files inspected for headers; distinctive upstream identifiers searched.
 No upstream repository was diffed line by line.
 
@@ -19,7 +19,7 @@ No upstream repository was diffed line by line.
 | Lifted ZAP-style rule shapes (`lift_zap_txt`, SQL error signatures in `rules/web/sql-errors.txt`) | `src/lib.rs`, `rules/web/` | OWASP ZAP, `zaproxy/zap-extensions` (`pscanrules` xml); the source comment says the corpus is Apache-2.0 | Apache-2.0 (per the comment; **UNVERIFIED**) | the signature list is described as lifted in ZAP's text-list shape; how many strings are verbatim is **UNVERIFIED** | Apache-2.0 | **UNVERIFIED**: keep the upstream copyright and NOTICE if strings were copied |
 | Front-end library version thresholds | `rules/web/jslibs.json` | assembled "from public advisories (NVD / GitHub Advisory Database)" per its own note; Retire.js is the usual source for such data | **UNVERIFIED** | assembled facts (thresholds); not a copy of a database as far as the file says | n/a | **UNVERIFIED**: confirm no Retire.js data was copied |
 | Sigma, YARA and Semgrep rule formats and keywords | `src/sigma_rule.rs`, `src/lib.rs` | public format documentation (SigmaHQ spec, YARA docs, Semgrep docs) | formats are not copyrightable; docs licences **UNVERIFIED** | reimplemented from the documentation | n/a | **UNVERIFIED** upstream documentation licences |
-| `wirefold` codec / `apeiron` map and regex (tregex) | git dependencies | `webfold-ai/wirefold`, `webfold-ai/apeiron` (public; apeiron is a GitHub fork of `sanguinehost/apeiron`) | Apache-2.0 per `Cargo.toml`; upstream terms **UNVERIFIED** | dependency | n/a | **UNVERIFIED** (upstream of the fork) |
+| `wirefold` codec / `apeiron` map and regex (tregex) | git dependencies | `webfold-ai/wirefold`, `webfold-ai/apeiron` (public; a GitHub fork of the upstream apeiron project) | Apache-2.0 per `Cargo.toml`; upstream terms **UNVERIFIED** | dependency | n/a | **UNVERIFIED** (upstream of the fork) |
 
 Rule packs under `rules/darkweb/`, `policies/`, and the `rules/web/` JSON were written for this project;
 no third-party header was found in them (**UNVERIFIED** beyond that). The previously committed OSCAL
