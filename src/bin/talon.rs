@@ -1,22 +1,15 @@
-//! talon — mail-security operational adapter for the Sanguine framework.
+//! talon - mail-security operational adapter.
 //!
-//! Speaks the wire protocols (PMG SMTP proxy, `sec` — the native
-//! `SangSec` port; that module is on sanguine's unmerged `origin/sang-data`, see
-//! `sangsec/src/lib.rs`) and computes the residual-floor verdict directly
-//! in Rust: md5+membership for hash corpora, regex match for scored/ndb/
-//! ldb corpora (`boundary_verdict`/`merge_verdict`/`scan_message`). The
-//! verdict reading IS the residual floor per `BitcoinClosure.powResidual`
-//! (`proof/Closures/Applied/BitcoinClosure.lean`) — no Boolean is fabricated,
-//! the floor is exact. There is no `MailCollapse` module and there never was:
-//! `proof/Scribe.lean:192` states mail has no per-protocol file, only the
-//! applicative. The §7 reference that stood here pointed at nothing.
+//! Speaks the wire protocols (PMG SMTP proxy, and `sec` for the rule engine in
+//! `sangsec/src/lib.rs`) and computes the residual-floor verdict directly in Rust:
+//! md5+membership for hash corpora, regex match for scored/ndb/ldb corpora
+//! (`boundary_verdict`/`merge_verdict`/`scan_message`). The verdict is exact - no Boolean is
+//! fabricated.
 //!
-//! v0.2-v0.10 additionally shelled the already-computed verdict out to a
-//! `sanguine-interop` binary for an evaluator "confirmation" pass; that
-//! binary's source is deleted on this branch (`AGENTS.md`) and the pass
-//! was provably a no-op (applying the evaluator to an already-closed
-//! `True`/`False` literal returns that same literal) — removed rather
-//! than repaired, see `§2b` below for the full account.
+//! v0.2-v0.10 additionally shelled the already-computed verdict out to a separate interop
+//! binary for an evaluator "confirmation" pass; that pass was provably a no-op (applying the
+//! evaluator to an already-closed `True`/`False` literal returns that same literal) and is
+//! removed rather than repaired, see `§2b` below for the full account.
 //!
 //! See `../README.md` for architecture.
 
@@ -44,8 +37,7 @@ enum Verdict {
     /// Residual collapsed to its floor at the malicious target.
     Malicious,
     /// No corpus bound, or the evaluator did not produce a Boolean residual
-    /// floor reading. Per Axiom II's "let it fail" doctrine, this is
-    /// surfaced — not faked.
+    /// floor reading. It is surfaced, not faked.
     Unresolved,
 }
 
@@ -57,7 +49,7 @@ enum Verdict {
 /// line is `hash:filesize:name`; we keep the hash (lowercased) and discard
 /// the size+name for v0 (size-aware verdict is v1.1 work).
 ///
-/// Per Axiom XX this is BOUNDARY reading — no per-format computation
+/// This is boundary reading - no per-format computation
 /// branching; the alphabet is hex characters, the lifter just splits on
 /// `:` and validates.
 fn parse_cvd(path: &Path) -> Result<HashSet<String>> {
@@ -78,11 +70,9 @@ fn parse_cvd(path: &Path) -> Result<HashSet<String>> {
     Ok(set)
 }
 
-/// Lift a CVD file into a sanguine `.s` corpus manifest. v0 emits one
+/// Lift a CVD file into a `.s` corpus manifest. v0 emits one
 /// `Talon_Corpus_Hash_N` binding per known-bad hash, then a `Talon_Corpus_HashSet`
-/// cons-list binding. Forward-compatible: when the K=4 evaluator gains
-/// the HP-marker dispatch (REFOUND_S §8.6) and lifted hash compute
-/// (§8.8), the same .s consumes unchanged.
+/// cons-list binding, so a later evaluator can consume the same file unchanged.
 fn lift_corpus(cvd_path: &Path, out_path: &Path) -> Result<usize> {
     let hashes = parse_cvd(cvd_path)?;
     let mut sorted: Vec<&String> = hashes.iter().collect();
@@ -95,11 +85,8 @@ fn lift_corpus(cvd_path: &Path, out_path: &Path) -> Result<usize> {
         std::process::id()
     ));
     body.push_str("-- ============================================================\n");
-    body.push_str("-- Each binding IS a known-bad bit-vector hash per the signature\n");
-    body.push_str("-- manifold in proof/Closures/Applied/MailCollapse.lean §7\n");
-    body.push_str("-- (HashSignatureManifold). v0 emits Payload-wrapped hex strings;\n");
-    body.push_str("-- v1 (REFOUND_S §8.4 ℤ/2ⁿ + §8.6 HP marker dispatch) consumes\n");
-    body.push_str("-- the same bindings in-evaluator via Op_MailScan.\n\n");
+    body.push_str("-- Each binding IS a known-bad hash. v0 emits Payload-wrapped\n");
+    body.push_str("-- hex strings; a later evaluator can consume the same bindings.\n\n");
     body.push_str(&format!(
         "-- Corpus size: {} known-bad hashes\n\n",
         sorted.len()
@@ -111,7 +98,7 @@ fn lift_corpus(cvd_path: &Path, out_path: &Path) -> Result<usize> {
     body.push('\n');
 
     // Cons-list form for v1 fold-collapse consumption. Right-associated.
-    body.push_str("-- Cons-list form (for v1 HP-marker fold-collapse).\n");
+    body.push_str("-- Cons-list form (for later fold consumption).\n");
     body.push_str("Talon_Corpus_HashSet = ");
     for i in 0..sorted.len() {
         body.push_str(&format!("cons(Talon_Corpus_Hash_{})(", i));
@@ -131,9 +118,8 @@ fn lift_corpus(cvd_path: &Path, out_path: &Path) -> Result<usize> {
 // ════════════════════════════════════════════════════════════════════
 //
 // Different residual shape than §1's hash corpus: scoring rules produce
-// a real-valued residual (score sum vs required_score), per
-// MailCollapse §2's n-dim BiasInjectedRecovery frame. Per Axiom V the
-// score-vs-threshold check IS the collapse, not a search.
+// a real-valued residual (score sum vs required_score). The
+// score-vs-threshold check is the decision, not a search.
 //
 // .cf format subset:
 //   body NAME /pattern/[flags]   — body regex rule (flags: i, m, s)
@@ -330,13 +316,13 @@ pub fn parse_sa_rules(path: &Path) -> Result<SARuleCorpus> {
 }
 
 /// Score a message body against the rule corpus. Returns the score sum
-/// and the names of rules that matched. Per MailCollapse §2: this IS
+/// and the names of rules that matched. The score is
 /// the verdict reading (an inner product, here weighted-sum-of-matches);
 /// the threshold check at the caller is the residual-floor comparison.
 ///
 /// Header rules use stalwartlabs/mail-parser to extract MIME header
-/// values per Axiom XX (mail-parser is a boundary reader, not a
-/// computation; the alphabet is bytes, the indexed header name is α-data).
+/// values (mail-parser is a boundary reader, not a
+/// computation; the alphabet is bytes, the indexed header name is data).
 pub fn score_message<'a>(corpus: &'a SARuleCorpus, body: &[u8]) -> (f64, Vec<&'a str>) {
     // Parse MIME once per scan — used by all header rules. If the body
     // isn't parseable as a mail (e.g., raw EICAR with no headers),
@@ -382,7 +368,7 @@ pub fn score_message<'a>(corpus: &'a SARuleCorpus, body: &[u8]) -> (f64, Vec<&'a
 // sequence ≤256 bytes), `(aa|bb|cc)` alternation. Curly-brace counts,
 // negation, anchored offsets — deferred.
 //
-// Per Axiom XX this is BOUNDARY pattern matching (alphabet=bytes,
+// This is boundary pattern matching (alphabet=bytes,
 // regex is a compiled lookup table). The residual is "any pattern
 // matches" → Malicious; the wire path is identical to §1 and §1b.
 
@@ -528,10 +514,9 @@ pub fn ndb_scan<'a>(corpus: &'a NdbCorpus, body: &[u8]) -> Vec<&'a str> {
 //   atom   := digit+  (referring to subsig index)
 // Each subsig is hex (same grammar as .ndb).
 //
-// Per MailCollapse §2 + §7 spirit: an .ldb rule IS a small Boolean
+// An .ldb rule IS a small Boolean
 // circuit over per-subsig membership tests, the residual is the
-// circuit's truth at the floor; per Axiom V the compound match IS the
-// collapse, not a search.
+// circuit's truth; the compound match is the decision, not a search.
 
 #[derive(Debug)]
 enum LogicExpr {
@@ -734,10 +719,8 @@ fn md5_hex(bytes: &[u8]) -> String {
     hex::encode(md5(bytes))
 }
 
-/// Read the residual-floor of `signatureResidual` (MailCollapse §7) for
-/// `(corpus, msg_hash)`. v0 boundary: returns `true` iff `msg_hash` is in
-/// the corpus set. Equivalent to `inSignatureSet H h = true`; the verdict
-/// `Malicious` ⟺ `signatureResidual = 0` per `signatureResidual_zero_iff_match`.
+/// Read the residual floor for `(corpus, msg_hash)`. v0 boundary: returns `true` iff `msg_hash` is in
+/// the corpus set: `Malicious` iff the hash is in the corpus.
 fn residual_floor_is_malicious(corpus: &HashSet<String>, msg_hash: &str) -> bool {
     corpus.contains(msg_hash)
 }
@@ -746,33 +729,26 @@ fn residual_floor_is_malicious(corpus: &HashSet<String>, msg_hash: &str) -> bool
 // §2b. VERDICT — the residual-floor reading IS the verdict (no dispatch)
 // ════════════════════════════════════════════════════════════════════
 //
-// v0.2-v0.10 shelled the already-computed boundary signal out to
-// `sanguine-interop apply Talon_Live_Verdict <fixture>` — but the fixture
-// it wrote was always just `Talon_Live_Verdict = True|False|I_Comb`, a
-// closed literal. Applying an evaluator to a closed literal returns that
-// same literal (`feedback_eval_on_inert_is_trivial`): the round trip
+// v0.2-v0.10 shelled the already-computed boundary signal out to a
+// separate interop binary - but the value it wrote was always just
+// `Talon_Live_Verdict = True|False|I_Comb`, a closed literal. Applying an
+// evaluator to a closed literal returns that same literal: the round trip
 // computed nothing, it only added a process spawn, a /tmp file, and a
-// hard runtime dependency on a binary whose SOURCE IS DELETED on this
-// branch (`AGENTS.md`: "DO NOT use the old Rust ./sanguine-interop CLI
-// ... subsumed by sang adapt"). The residual floor was always real and
-// already computed in Rust (this file's own top-of-file doc: "the
-// residual-floor computation... runs in Rust at this boundary... What
-// moves is WHERE the floor is read") — so the floor reading below IS the
-// verdict, not a stand-in awaiting a v1 dispatch step.
+// hard runtime dependency on a binary that is gone. The residual floor
+// was always real and already computed in Rust (this file's own
+// top-of-file doc: "the residual-floor computation... runs in Rust at
+// this boundary... What moves is WHERE the floor is read") - so the floor
+// reading below IS the verdict, not a stand-in awaiting a dispatch step.
 //
 // The separate `--universal`/`--mail-app` bracket-abstraction paths this
 // section used to hold (`bytes_to_church_list`, `build_corpus_contains_
-// lambda`, `bracket_abstract`) never worked end-to-end — verified
-// directly: `--universal` hangs at 100% CPU past 90s against the same
-// stale binary, contradicting its own doc's "completes in 30s" claim —
-// and depended on the identical deleted binary plus bracket abstraction,
-// which `AGENTS.md`/Axiom XXII name as the canonical compiler/lambda
-// Being-bias drag ("fine offline, but the live paradigm is apply").
-// Removed rather than repaired: nothing exercised them by default, and
-// there was nothing correct to preserve.
+// lambda`, `bracket_abstract`) never worked end-to-end (verified directly:
+// `--universal` hangs at 100% CPU past 90s) and depended on the same
+// deleted binary. Removed rather than repaired: nothing exercised them by
+// default, and there was nothing correct to preserve.
 
 /// The residual floor read directly — `None` (no corpus bound at all)
-/// stays `Unresolved` per Axiom II; otherwise the already-computed
+/// stays `Unresolved` when no corpus is bound; otherwise the already-computed
 /// boundary signal (`merge_verdict`) IS the verdict.
 fn verdict_from_known(v_known: Option<bool>) -> Verdict {
     match v_known {
@@ -829,7 +805,7 @@ fn boundary_verdict(
 }
 
 /// Collapse the four signals to one Verdict via OR. Any trigger →
-/// Malicious. All four slots None → Unresolved (per Axiom II).
+/// Malicious. All four slots None → Unresolved.
 fn merge_verdict(signals: &BoundarySignals, threshold: f64) -> Option<bool> {
     let h = signals.hash_hit;
     let r = signals.score.as_ref().map(|(total, _)| *total >= threshold);
@@ -1152,7 +1128,7 @@ fn unix_ts() -> u64 {
 }
 
 /// Build an accurate "reason" string from which boundary signal(s) tripped.
-/// Honest per Axiom II: don't claim "hash match" when it was a rule or
+/// Honest: don't claim "hash match" when it was a rule or
 /// .ndb byte-pattern match.
 fn quarantine_reason(
     hash_hit: bool,
@@ -1695,7 +1671,7 @@ async fn serve_pmg(
 // ════════════════════════════════════════════════════════════════════
 
 fn usage() -> ! {
-    eprintln!("talon v0.7 — sanguine mail-collapse adapter");
+    eprintln!("talon v0.7 - mail-security adapter");
     eprintln!();
     eprintln!("subcommands:");
     eprintln!("  scan <path> [--corpus <cvd>] [--rule-corpus <cf>]");
@@ -1714,9 +1690,8 @@ fn usage() -> ! {
     eprintln!("  quarantine-list <dir>              list quarantined messages from <dir>");
     eprintln!();
     eprintln!(
-        "  sec <args…>                        NATIVE Rust port of SangSec (`sangsec/src/lib.rs`) —"
+        "  sec <args…>                        the rule engine's faces from a shell (`sangsec/src/lib.rs`):"
     );
-    eprintln!("                                     no Lean/`sang` binary required at runtime:");
     eprintln!(
         "    sec lint <ruleset> <dir|file>       universal linter — friction over a loaded ruleset"
     );
@@ -1739,17 +1714,14 @@ fn usage() -> ! {
     );
     eprintln!("    sec query/enforce/ingest/respond/check/normalize/grammar   the remaining faces");
     eprintln!(
-        "                                     (<db> is a local SQLite file — the sangsec_kv store,"
+        "                                     (<db> is a local SQLite file - the sangsec_kv store,"
     );
     eprintln!(
-        "                                      narrower than SangDb's full SQL/rel-graph — see"
+        "                                      a namespaced key-value store, narrower than a full"
     );
     eprintln!(
-        "                                      sangsec.rs's module doc for exactly what differs)"
+        "                                      SQL engine - see sangsec.rs's module doc)"
     );
-    eprintln!();
-    eprintln!("foundation: ../sanguine/proof/Closures/Applied/MailCollapse.lean (11 theorems)");
-    eprintln!("            §7 binds AV detection to BitcoinClosure by rfl-equality.");
     std::process::exit(64);
 }
 
@@ -2110,8 +2082,8 @@ mod tests {
     }
 
     /// No corpus bound at all → `Unresolved`, computed with no external process and no
-    /// dependency on any evaluator binary being present on disk (Axiom II: an unbound oracle
-    /// does not synthesise a verdict — but it also must not hard-fail to produce one).
+    /// dependency on any evaluator binary being present on disk: an unbound oracle
+    /// does not synthesise a verdict, but it must not hard-fail to produce one.
     #[tokio::test]
     async fn no_corpus_bound_is_unresolved_not_an_error() {
         let bytes = std::fs::read(fixture("payload.txt")).unwrap();
@@ -2130,17 +2102,17 @@ use sangsec::{
 };
 use std::collections::HashMap;
 
-pub const USAGE: &str = "talon sec — the full SangSec.lean surface, native Rust (no Lean/`sang` at runtime)
+pub const USAGE: &str = "talon sec - the rule engine's faces from a shell
  DETECT (FOLD)   content rules — YARA · Sigma · Semgrep all lift into one SecRule (friction)
    talon sec detect <yara|sigma|semgrep> <rules-file> <target>
- QUERY           narrowed — see sangsec crate doc: lists a KV namespace (NOT full SangDb SQL)
+ QUERY           lists a KV namespace (the sangsec_kv store is key-value, not a full SQL engine)
    talon sec query <db> <namespace>
  OBSERVE (graph) runtime behaviour — eBPF/Tetragon events → the kill-chain (4th face)
    talon sec observe <tetragon-events.json>
  ENFORCE (-1)    the response cut — firewall · process · identity
    talon sec enforce drop <ip> | kill <pid> | revoke <db> <principal>
    talon sec respond <db> <ip>                     IOC membership -> the -1 firewall cut
- CONNECT         every face -> the local sangsec_kv store (SQLite; narrower than SangDb)
+ CONNECT         every face -> the local sangsec_kv store (SQLite; namespaced key-value)
    talon sec ingest <db> <dialect> <rules> <target>
  SCAN (SCA)      SBOM package@version in vulndb -> findings
    talon sec scan <db> <sbom-file>
@@ -2189,7 +2161,7 @@ async fn dispatch_cmd(cmd: &str, rest: &[String]) -> Result<()> {
         ("query", [db, ns]) => {
             let pool = open_sec_db(Path::new(db)).await?;
             let rows = kv_replay(&pool, ns).await?;
-            println!("── query: namespace '{ns}' · {} row(s) (KV list — not full SangDb SQL, see sangsec crate doc) ──", rows.len());
+            println!("── query: namespace '{ns}' · {} row(s) (KV list - the store is key-value, see sangsec crate doc) ──", rows.len());
             for (k, v) in &rows {
                 println!("  {k} = {v}");
             }
@@ -2219,7 +2191,7 @@ async fn dispatch_cmd(cmd: &str, rest: &[String]) -> Result<()> {
         ("enforce", [sub, db, principal]) if sub == "revoke" => {
             let pool = open_sec_db(Path::new(db)).await?;
             kv_set(&pool, "aim", principal, "revoked").await?;
-            println!("\u{26d4} revoked {principal} — identity -1 cut (kv-backed; a single-record revocation, not SangDb's cascading rel-graph — see sangsec crate doc)");
+            println!("\u{26d4} revoked {principal} — identity -1 cut (kv-backed; a single-record revocation, not a cascading relational graph - see sangsec crate doc)");
             Ok(())
         }
         ("ingest", [db, dialect, rule_file, target]) => {

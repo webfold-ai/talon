@@ -1,20 +1,13 @@
-//! sangsec — the FULL logic of `SangSec` ported to native Rust, no Lean/`sang` runtime
-//! dependency. Every `§` below mirrors that file's own section numbering 1:1, so a change on
-//! either side is easy to cross-check.
+//! sangsec - the rule-firing engine behind talon, opsfold and syndesi.
 //!
-//! **Where the Lean is.** Three modules, none of them on sanguine's `main`:
-//! `proof/Runtime/SangSec.lean` (`efe348f6`)   CITATION-EXEMPT: sanguine's unmerged branch `origin/sang-data`
-//! `proof/Runtime/SangDb.lean` (`c6465731`)    CITATION-EXEMPT: sanguine's unmerged branch `origin/sang-data`
-//! `proof/UniversalThreat.lean`                CITATION-EXEMPT: sanguine's unmerged branch `origin/sang-data`
-//! The port here is real and tested; the proof it ports is not on the trunk, so those modules are
-//! named below without a path.
+//! Every rule dialect lifts into one `SecRule` form, and `fires` decides it.
+//! The faces below cover detection, runtime observation, enforcement,
+//! compliance, endpoint response, sealing, grammar checks and linting.
 //!
-//! Where `SangSec` itself delegates to a SEPARATE system — the `Sanguine.Db` CITATION-EXEMPT: sanguine's unmerged branch `origin/sang-data`
-//! SQL/rel-graph engine, for `query`/`ingest`/`scan`/`edr`'s blocklist/
-//! `enforce revoke`/`comply`'s findings), this module provides a real, working, but narrower
-//! substitute — a SQLite-backed namespaced key-value store (`kv_set`/`kv_replay`) — not a
-//! reimplementation of `SangDb`'s full SQL/rel-graph engine, which is a separate, much larger
-//! system this port does not claim. Named honestly per function below.
+//! The key-value store here is a SQLite-backed namespaced store (`kv_set` /
+//! `kv_replay`), not a full SQL/relational-graph engine: `query` lists a
+//! namespace, and `enforce revoke` / `comply` record single findings rather
+//! than cascading relations. Each function's docs say what it does.
 //!
 //! Extracted from `talon` (2026-07-06) into its own crate so `talon`, `opsfold`, and `syndesi`
 //! share exactly one implementation of "a rule fires on matched patterns" instead of three
@@ -42,38 +35,35 @@ use wirefold::codec::syntax::{Atom, SyntaxTerm};
 // for the hard boundary: this NEVER decides `isolated`/enforcement.
 use verdict::{Choice, Engine, Example, Verdict as TimVerdict};
 
-/// Lean's `String.trim`, EXACTLY — strips only `{' ', '\t', '\r', '\n'}` from both ends. Verified
-/// against `Init/Data/Char/Basic.lean`'s actual definition of `Char.isWhitespace` (`c = ' ' ||
-/// c = '\t' || c = '\r' || c = '\n'`), which `String.trim` uses on both sides — NOT Rust's
-/// `str::trim()` (Unicode `White_Space`, which also strips U+000B/U+000C among others). This is a
-/// REAL, found divergence, not a hypothetical one: an exhaustive normalize sweep over all 256
-/// byte values caught it directly — `sang sec normalize` forbidding U+000B keeps byte 0x0B
-/// forbidden, while this crate's code, before this fix, used `.trim()` and silently
-/// un-forbade it (a line consisting of just U+000B trimmed to empty and was skipped as blank).
+/// Trims ASCII whitespace exactly: only `{' ', '\t', '\r', '\n'}` from both ends, not Rust's
+/// `str::trim()` (Unicode `White_Space`, which also strips U+000B/U+000C among others). The
+/// narrow set is deliberate: an exhaustive normalize sweep over all 256 byte values caught the
+/// difference directly - the `normalize` command forbidding U+000B keeps byte 0x0B forbidden,
+/// while `.trim()` silently un-forbade it (a line consisting of just U+000B trimmed to empty and
+/// was skipped as blank).
+///
+/// The name is kept for API compatibility.
 pub fn lean_trim(s: &str) -> &str {
     s.trim_matches(|c: char| c == ' ' || c == '\t' || c == '\r' || c == '\n')
 }
 
-/// Lean's `Char.isAlphanum`, EXACTLY — ASCII-only (`isUpper 'A'..'Z' || isLower 'a'..'z' ||
-/// isDigit '0'..'9'`, read from the same source file). NOT Rust's `char::is_alphanumeric()`
-/// (full Unicode) — a SECOND real predicate divergence found by the same audit that caught
-/// `lean_trim`: any non-ASCII letter/digit (accented Latin, Cyrillic, CJK, Devanagari digits,
-/// ...) was silently treated as an identifier/anchor character here but never by Lean.
+/// ASCII alphanumeric only (`A..Z`, `a..z`, `0..9`) - NOT Rust's `char::is_alphanumeric()`
+/// (full Unicode): any non-ASCII letter or digit (accented Latin, Cyrillic, CJK, Devanagari
+/// digits, ...) stays out of identifier/anchor tokens. A second real predicate divergence found
+/// by the same audit that caught `lean_trim`.
 fn lean_is_alphanum(c: char) -> bool {
     c.is_ascii_uppercase() || c.is_ascii_lowercase() || c.is_ascii_digit()
 }
 
-/// Lean's `Char.isLower`, EXACTLY — ASCII-only `'a'..='z'`, NOT Rust's `char::is_lowercase()`
-/// (full Unicode).
+/// ASCII lowercase only (`'a'..='z'`), NOT Rust's `char::is_lowercase()` (full Unicode).
 fn lean_is_lower(c: char) -> bool {
     c.is_ascii_lowercase()
 }
 
-/// Lean's `String.toLower` (= `s.map Char.toLower`), EXACTLY — `Char.toLower` (`Init/Data/Char/
-/// Basic.lean`) maps only `'A'..='Z'` to `'a'..='z'`, everything else unchanged. NOT Rust's
-/// `str::to_lowercase()` (full Unicode case folding, including multi-character expansions for
-/// some codepoints under Unicode's SpecialCasing rules) — a THIRD real predicate divergence
-/// found by the same audit.
+/// Lowercases ASCII letters only: `'A'..='Z'` become `'a'..='z'` and everything else is
+/// unchanged - NOT Rust's `str::to_lowercase()` (full Unicode case folding, including
+/// multi-character expansions for some codepoints under Unicode's SpecialCasing rules), a third
+/// real predicate divergence found by the same audit. The name is kept for API compatibility.
 pub fn lean_to_lower(s: &str) -> String {
     s.chars()
         .map(|c| {
@@ -216,8 +206,8 @@ impl SecRule {
 /// crate's own sibling `regex_lite` module already uses elsewhere in this ecosystem so a pattern
 /// string's own spelling tells you how it matches, with no side-channel flag needed:
 ///   - `(?i)` prefix: case-insensitive (YARA's `nocase` / an inline regex `i` flag lower to this
-///     at lift time — see `lift_yara`). ASCII-only folding (`lean_to_lower`), matching this
-///     crate's own documented Lean-parity stance on case elsewhere in this file.
+///     at lift time — see `lift_yara`). ASCII-only folding (`lean_to_lower`), the same
+///     ASCII-only case stance used elsewhere in this crate.
 ///   - `/…/` delimiters: the body is a regex, not a literal.
 /// A malformed regex never panics or matches everything — it simply never fires (same fail-closed
 /// direction as an empty pattern).
@@ -618,8 +608,8 @@ fn severity_from_raw(raw: &str) -> (Option<Severity>, Option<String>) {
 }
 
 // ════════════════════════════════════════════════════════════════════
-// UNIVERSAL RULE INGESTION — UniversalEncoding.lean migrated to Rust: ONE parser (any
-// YAML/JSON-shaped rule file → `wirefold::codec::syntax::SyntaxTerm`, the Term/universalLift
+// UNIVERSAL RULE INGESTION: ONE parser (any
+// YAML/JSON-shaped rule file → `wirefold::codec::syntax::SyntaxTerm`, the universal term
 // primitive) + ONE generic structural walk (`lift_rules_from_syntax`) that finds rule-shaped
 // objects and their pattern anchors, driven by a small `RuleSchema` (which field NAMES mean
 // id/pattern — data, never a code path). This is what makes a "drop-in replace" for a new
@@ -637,9 +627,9 @@ fn severity_from_raw(raw: &str) -> (Option<Severity>, Option<String>) {
 /// corpus false-fire rate (a rule anchored on `["import", "bokeh.layouts.widgetbox"]` fired on
 /// ANY file with an `import`, not files actually importing that deprecated module).
 ///
-/// The codebook is COUNTED, never authored (`SangAST.lean`'s `countPairs` — the B/U
-/// accumulator, `insertWith (+)` — is the one primitive; a hand-typed Python/JS/Java keyword
-/// array was exactly the hardcoding Axiom XX forbids). `anchor_rule_frequency`/
+/// The codebook is COUNTED, never authored (the B/U accumulator, `insertWith (+)`, is the one
+/// primitive; a hand-typed Python/JS/Java keyword
+/// array was exactly the hardcoding this design forbids). `anchor_rule_frequency`/
 /// `drop_common_anchors` below derive which anchors are too common FROM the loaded rule corpus
 /// itself — no reference word list, no per-language branch: an anchor that shows up across a
 /// disproportionate share of DIFFERENT rules is generic by the data's own distribution, exactly
@@ -698,7 +688,7 @@ fn pattern_anchors(s: &str) -> Vec<String> {
     code_anchors(s)
 }
 
-/// The B/U accumulator over a LOADED rule corpus (`SangAST.lean`'s `countPairs` — count, don't
+/// The B/U accumulator over a LOADED rule corpus (count, don't
 /// author): for each distinct anchor string, in how many DISTINCT rules it appears at least
 /// once. A rule repeating the same anchor internally counts once — this measures how WIDELY an
 /// anchor recurs ACROSS rules, not how often within one, which is exactly the signal a hand-typed
@@ -720,8 +710,8 @@ pub fn anchor_rule_frequency(rules: &[SecRule]) -> HashMap<String, usize> {
 /// The derived codebook, applied: drop anchors that recur across more than `max_fraction` of the
 /// loaded corpus's own rules — generic BY THE DATA'S OWN DISTRIBUTION, not a memorized list.
 /// Rules left with zero patterns after filtering are dropped (same as the empty-anchor-list
-/// case elsewhere). Needs a broad corpus loaded to have real frequency signal — the same way
-/// `sang adapt`'s counter model needs real data to learn from; called with only a handful of
+/// case elsewhere). Needs a broad corpus loaded to have real frequency signal - the same way
+/// an adaptive counter model needs real data to learn from; called with only a handful of
 /// rules loaded, this does little (there's nothing to count a distribution over yet).
 #[must_use]
 pub fn drop_common_anchors(rules: Vec<SecRule>, max_fraction: f64) -> Vec<SecRule> {
@@ -854,7 +844,7 @@ fn term_as_str(term: &SyntaxTerm) -> Option<&str> {
 /// finds and names rules and their pattern anchors correctly (structurally, not by line-
 /// scanning) — richer boolean-combinator reconstruction (semgrep's `patterns:`=AND vs
 /// `pattern-either:`=OR) is a separate, larger design question for `Cond` itself, not folded in
-/// here (Axiom XIII: an honestly-scoped narrower deliverable, not a silently-approximated wider
+/// here (an honestly-scoped narrower deliverable, not a silently-approximated wider
 /// one).
 #[must_use]
 pub fn lift_rules_from_syntax(term: &SyntaxTerm, schema: &RuleSchema) -> Vec<SecRule> {
@@ -946,7 +936,7 @@ pub fn lift_semgrep(src: &str) -> Vec<SecRule> {
 // Only the `type="string"` (literal substring) entries lift correctly into `SecRule` — its
 // `hit`/`fires` is substring membership, not a regex engine, so a `type="regex"` entry
 // (`(?i)Line\s\d+:...`) is NOT literal text and lifting it as one would be wrong, not merely
-// incomplete (Axiom XIII: an honest, labeled gap, not a silent mis-lift).
+// incomplete (an honest, labeled gap, not a silent mis-lift).
 
 /// A `<Patterns><Pattern type="...">TEXT</Pattern>...</Patterns>` list, ZAP's real XML
 /// signature-file shape — a narrowly-scoped extraction of exactly this shape (one `Pattern`
@@ -1210,7 +1200,7 @@ pub fn control_status(policy: &[PolicyRule], findings: &[String], cid: &str) -> 
 }
 
 /// The compliance posture: each loaded control mapped to its status. A `VIOLATED` status is
-/// always EVIDENCE-BACKED (`violated_is_evidence_backed` in the Lean): it can only arise from a
+/// always EVIDENCE-BACKED: it can only arise from a
 /// loaded `violates` policy rule for this control matching a loaded finding.
 pub fn eval_compliance(
     controls: &[Control],
@@ -1770,8 +1760,8 @@ pub fn frictionless(law: &ByteLaw, data: &[u8]) -> bool {
     data.iter().all(|&b| law.valid(b))
 }
 
-/// Project to the legal language: filter out every forbidden byte. Provably safe (mirrors the
-/// Lean proofs' shape): `normalize` is idempotent/commutes with concatenation (a plain filter
+/// Project to the legal language: filter out every forbidden byte. Provably safe (a plain
+/// filter): `normalize` is idempotent/commutes with concatenation (a plain filter
 /// always does), so a marker split across a chunk boundary is still filtered either side.
 pub fn normalize(law: &ByteLaw, data: &[u8]) -> Vec<u8> {
     data.iter().copied().filter(|&b| law.valid(b)).collect()
@@ -2128,10 +2118,9 @@ fn lint_one(rules: &LintRules, f: &Path) -> Result<(PathBuf, Vec<(usize, Vec<Str
     Ok((f.to_path_buf(), findings))
 }
 
-/// Lint a path (file or directory). `SangSec`'s own `lint` spawns one `IO.asTask` PER FILE
-/// (`Web.pmapAt`'s shape: every file a sovereign node, scanned in parallel) — real threads here,
-/// via `std::thread::scope` (no new dependency): every file its own OS thread, joined before
-/// returning. Returns (files scanned, total friction count, per-file findings).
+/// Lint a path (file or directory). Every file is its own sovereign node, scanned in parallel -
+/// real threads here, via `std::thread::scope` (no new dependency): every file its own OS
+/// thread, joined before returning. Returns (files scanned, total friction count, per-file findings).
 pub fn lint_path(
     rules: &LintRules,
     path: &Path,
@@ -2175,10 +2164,10 @@ pub fn lint_path(
 }
 
 // ════════════════════════════════════════════════════════════════════
-// §KV — the local substitute for `Sanguine.Db.kvSet`/`kvReplay` CITATION-EXEMPT: sanguine's unmerged branch `origin/sang-data`
-// (a genuine, narrower store than SangDb's SQL/rel-graph engine: namespaced key→value,
-// matching what `ingest`/`scan`/`edr`/`comply`/`enforce revoke` actually read/write in
-// `SangSec`). The fold-native form: one `apeiron::map::hashtrinity::Table` keyed by `(namespace, key)`,
+// §KV - the local namespaced store (`kv_set`/`kv_replay`)
+// (a genuine, narrower store than a full SQL/relational-graph engine: namespaced key→value,
+// matching what `ingest`/`scan`/`edr`/`comply`/`enforce revoke` actually read/write).
+// The fold-native form: one `apeiron::map::hashtrinity::Table` keyed by `(namespace, key)`,
 // persisted atomically as `<db>/sangsec.kv.json`. No foreign DB.
 // ════════════════════════════════════════════════════════════════════
 
@@ -2223,9 +2212,9 @@ impl SecDb {
 }
 
 /// `path` is a DIRECTORY, auto-created (including any missing parents) if it doesn't exist yet —
-/// matching `Sanguine.Db`'s own real behavior CITATION-EXEMPT: sanguine's unmerged branch `origin/sang-data`
-/// (verified directly: `sang sec edr <brand-new-nested-
-/// path> ...` creates the whole tree and writes `<path>/findings.kvlog`). The store file lives at
+/// matching the store's own real behaviour
+/// (verified directly: the EDR command with a brand-new nested
+/// path creates the whole tree and writes `<path>/findings.kvlog`). The store file lives at
 /// a fixed name inside that directory — `<path>/sangsec.kv.json` — and the `<db>` argument's own
 /// behavior (auto-created directory) matches.
 pub async fn open_sec_db(path: &Path) -> Result<SharedSecDb> {
@@ -2259,9 +2248,8 @@ pub async fn kv_replay(db: &SharedSecDb, ns: &str) -> Result<Vec<(String, String
 // §11. BACKUP COMPLIANCE — backup-is-reseed, applied to the data plane
 // ════════════════════════════════════════════════════════════════════
 // The threat model's `os_recovers` theorem (any survivor regrows the whole) at the
-// storage layer. A backup is a SecRule's "clean verdict" — `frictionless` iff every
+// storage layer. A backup is a SecRule's "clean verdict" - `frictionless` iff every
 // service's RPO is within policy AND the round-trip probe passes.
-// See `proof/ThreatModel.lean §6` for the algebraic foundation.
 
 /// A single backup record — the state of one snapshot.
 #[derive(Debug, Clone)]
@@ -2816,8 +2804,8 @@ mod tests {
     /// into one `AnyOf` bag.
     ///
     /// A hand-typed Python/JS/Java keyword blacklist sat here briefly (FP 21.9%→7.0%, recall
-    /// →70.1%) — correctly called out as exactly the hardcoding Axiom XX forbids (`SangAST.lean`'s
-    /// `countPairs` — the B/U accumulator, count don't author — is the real primitive). Replaced
+    /// →70.1%) - correctly called out as exactly the hardcoding this design forbids (the
+    /// B/U accumulator, count don't author, is the real primitive). Replaced
     /// with `anchor_rule_frequency`/`drop_common_anchors`: derive which anchors are generic by
     /// counting how many DISTINCT rules in the LOADED corpus share them, no reference word list
     /// at all. Swept on the real corpus (threshold → rules kept / recall / FP): 0.005→30.5%/2.1%,
@@ -2825,7 +2813,7 @@ mod tests {
     /// knee of the curve), 0.08→71.5%/15.6%, 0.12(≈unfiltered)→71.9%/16.0%. The derived codebook
     /// beats the hand-typed one on precision at comparable recall (8.9% vs the old list's 7.0% at
     /// ~68-70% recall — roughly the same point, zero hardcoding) and needs a broad corpus loaded
-    /// to have real signal (like `sang adapt`'s counter model needing real data).
+    /// to have real signal (like an adaptive counter model needing real data).
     ///
     /// Tested and REJECTED along the way: proximity-windowed matching (require co-occurring
     /// anchors within N lines) — measured NO improvement, because residual false-fires are
@@ -2834,7 +2822,7 @@ mod tests {
     /// whole literal text as one atomic anchor — measured a recall collapse (real code never
     /// reproduces a pattern's exact spacing/punctuation). **Honest remaining gap (not claimed
     /// closed): ~9% false-fire** at the chosen threshold — closing it further needs semgrep's
-    /// actual AST/metavar-binding semantics, not more anchor tuning (Axiom XIII).
+    /// actual AST/metavar-binding semantics, not more anchor tuning.
     /// `#[ignore]`d: depends on local clones outside this repo.
     #[test]
     #[ignore]
@@ -2871,8 +2859,8 @@ mod tests {
             }
         }
 
-        // Load every rule ONCE, corpus-wide, then derive the codebook by counting (`SangAST.lean`'s
-        // `countPairs` shape) how many DISTINCT rules each anchor recurs across — no hand-typed
+        // Load every rule ONCE, corpus-wide, then derive the codebook by counting (the
+        // B/U accumulator's shape) how many DISTINCT rules each anchor recurs across - no hand-typed
         // keyword list. `MAX_FRACTION`: an anchor shared by more than this share of all loaded
         // rules is generic by the data's own distribution (import/class/self reveal themselves
         // this way with no one naming them). Swept on the real corpus (rules loaded / recall /
@@ -3117,7 +3105,7 @@ mod tests {
     fn scan_sbom_matches_case_insensitively_lean_exact() {
         let mut vulndb = HashMap::new();
         vulndb.insert("leftpad@1.3.0".to_string(), "CVE-2021-9999".to_string());
-        // Lean's toLower is ASCII-only, matching lean_to_lower — this exercises that path.
+        // ASCII-only lowercase, matching lean_to_lower - this exercises that path.
         let hits = scan_sbom(&vulndb, "LeftPad@1.3.0\n");
         assert_eq!(
             hits,
@@ -3150,10 +3138,10 @@ mod tests {
         assert_eq!(results[0].1, "unevaluated");
     }
 
-    /// The exact two `example`s asserted in `SangSec` itself (`by decide`), reproduced here
-    /// against the ported Rust to prove behavioral fidelity, not just structural similarity.
+    /// The exact two examples documented for the kill-chain model, reproduced here against
+    /// this implementation to prove behavioral fidelity, not just structural similarity.
     #[test]
-    fn kill_chain_examples_match_the_lean_source_exactly() {
+    fn kill_chain_examples_match_the_documented_behaviour() {
         let malicious: Vec<String> = ["systemd", "nginx", "bash", "nc"]
             .iter()
             .map(|s| s.to_string())
@@ -3332,7 +3320,7 @@ mod tests {
     }
 
     /// `open_sec_db` must auto-create a brand-new, multi-level-deep directory path — the exact
-    /// real behavior checked directly against `sang sec edr <brand-new-nested-path> ...` (which
+    /// real behavior checked directly against the EDR command on a brand-new nested path (which
     /// creates the whole tree and writes `<path>/findings.kvlog`), not SQLite's own default of
     /// erroring when the parent directory is missing.
     #[tokio::test]

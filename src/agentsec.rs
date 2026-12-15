@@ -23,11 +23,11 @@
 //! ## Scanning cost
 //!
 //! Training = one folded count pass per class. Inference = one `bits_per_byte` call
-//! per class model, O(order) per byte. At sang's measured throughput (~$0.000001/task),
+//! per class model, O(order) per byte. At the measured throughput (~$0.000001/task),
 //! the full 67k+ ClawHub dataset scans at trivial cost.
 //!
 //! ## References
-//! - `sanguine-refound-s/proof/Substrate/Collapse.streaming_law` (fold = exact monoid)
+//! - the fold law: a streaming fold over a monoid gives the same result as a batch fold
 //! - `modelfold/src/auto/dual.rs` (DualEngine: CountLM + codebook + GBM consensus)
 //! - `modelfold/src/countlm.rs` (CountLM implementation)
 //! - `psy_bench` / `countlm_fold` / `countlm_bench` — autofold's benchmark and classifier

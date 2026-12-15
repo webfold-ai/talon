@@ -175,7 +175,6 @@ cargo test --features mail --bin talon                               # 8 passed
 - **`--locked` builds fail.** The committed `Cargo.lock` is stale against the pinned git dependency revisions (exit 101 above); the CI workflow uses `--locked`. Regenerating and committing the lock file is tracked as separate CI work.
 - **Four failing tests on `main`.** Three in `tests/darkweb_rule_pack.rs` (the regex engine has no group support) and one in `tests/skill_scan_cli.rs` (`near_duplicate_skills_are_reported`). CI runs the test targets that pass.
 - **Regex matching is a known gap** (see Boundaries); the rule-pack smoke job does not assert firings.
-- **Some source doc comments and CLI help strings still name the in-house Lean source and its unmerged branch.** They are being removed.
 - **Fixtures.** `tests/fixtures/` holds captured WARC/HAR/EVTX data and synthetic fixtures; review before publishing data from real systems (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## Contributing
