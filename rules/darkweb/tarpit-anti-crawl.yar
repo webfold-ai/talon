@@ -1,4 +1,4 @@
-// tarpit-anti-crawl.yar — sangsec rule pack for adversarial surface signals:
+// tarpit-anti-crawl.yar — talon rule pack for adversarial surface signals:
 // tar-pits, honeypots, and known anti-crawler fingerprints.
 //
 // If any of these fire, the Webfold worker should:
@@ -10,7 +10,7 @@
 rule tarpit_infinite_response_marker
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-high"
         category = "cti-adversarial-surface"
     strings:
@@ -23,7 +23,7 @@ rule tarpit_infinite_response_marker
 rule honeypot_link_density
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-high"
         category = "cti-adversarial-surface"
     strings:
@@ -35,7 +35,7 @@ rule honeypot_link_density
 rule crawler_fingerprint_ack
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-high"
         category = "cti-adversarial-surface"
     strings:
@@ -49,7 +49,7 @@ rule crawler_fingerprint_ack
 rule hidden_canary_link
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-medium"
         category = "cti-adversarial-surface"
     strings:

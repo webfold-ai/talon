@@ -1,5 +1,5 @@
 [package]
-name = "sangsec-fuzz"
+name = "talon-fuzz"
 version = "0.0.0"
 publish = false
 edition = "2021"
@@ -9,9 +9,9 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-sangsec = { path = ".." }
+talon = { path = ".." }
 
-# Own workspace root so cargo does not walk up into the sangsec package.
+# Own workspace root so cargo does not walk up into the talon package.
 [workspace]
 members = ["."]
 

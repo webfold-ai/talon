@@ -5,8 +5,8 @@ description: >
   A leak-postal post claims a specific organisation is a ransomware victim.
   The post itself is an unverified claim until corroborated. This rule fires
   on the claim; downstream policy decides whether to elevate to "confirmed
-  incident" (sangsec::eval_compliance + OpenCTI review).
-author: sangsec
+  incident" (talon::eval_compliance + OpenCTI review).
+author: talon
 date: 2026-09-29
 references:
   - https://github.com/webfold-ai/talon

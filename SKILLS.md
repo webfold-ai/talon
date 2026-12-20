@@ -1,6 +1,6 @@
 # Skill scanning
 
-`sangsec-scan` scans files against the rule corpus. `skill-scan` scans **agent skills**: a
+`talon-scan` scans files against the rule corpus. `skill-scan` scans **agent skills**: a
 directory with a `SKILL.md` (the Agent Skills layout) plus any bundled files.
 
 ```sh

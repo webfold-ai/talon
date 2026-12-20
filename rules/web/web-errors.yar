@@ -1,4 +1,4 @@
-// web-errors.yar - YARA-form rules for the sangsec web pack, loaded with sangsec::lift_yara and
+// web-errors.yar - YARA-form rules for the talon web pack, loaded with talon::lift_yara and
 // referenced from rules/web/rules.json (SS-WEB-LIST-001, SS-WEB-ERR-001).
 //
 // They are ordinary YARA text, so they also compile in stock YARA, but only the subset that

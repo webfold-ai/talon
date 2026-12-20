@@ -1,48 +1,48 @@
-//! `sangsec-scan` — a real, CI-gate-friendly CLI over sangsec's existing SecRule detection
+//! `talon-scan` — a real, CI-gate-friendly CLI over talon's existing SecRule detection
 //! engine (`lib.rs` §1/§2: `SecRule`, `lift_yara`/`lift_sigma`/`lift_semgrep`, `hit`/`fires`).
 //!
 //! Walks a directory, loads a rule corpus (a small built-in baseline ruleset, plus any
 //! `.yar`/`.yara`/`.yml`/`.yaml` files under an optional `--rules <dir>`), and runs every
-//! file's content through `sangsec::hit`/`sangsec::fires` — the SAME substring-membership
+//! file's content through `talon::hit`/`talon::fires` — the SAME substring-membership
 //! detection the library already ships and tests. Findings print as one JSON object per
 //! line (JSON Lines) to stdout.
 //!
 //! ## What this does NOT wire in, and why
 //!
-//! `sangsec::agentsec::AgentScanner` (the CountLM byte-level classifier) is a SUPERVISED
+//! `talon::agentsec::AgentScanner` (the CountLM byte-level classifier) is a SUPERVISED
 //! model: `AgentScanner::train` requires a labeled `ClawHubSkill` corpus
 //! (OpenClaw/clawhub-security-signals) to build its per-class byte models before it can
 //! classify anything. No trained model ships in this repo and no training corpus is
-//! bundled with it, so there is nothing honest to load at `sangsec-scan` startup — shipping
+//! bundled with it, so there is nothing honest to load at `talon-scan` startup — shipping
 //! a CLI that pretends to run agentsec without a real trained model would be exactly the
 //! "verdict that's always clean" the task's constraints forbid. `agentsec` remains
 //! available as a library for a caller that trains its own scanner from a real dataset
-//! (see `sangsec::agentsec` module docs); this CLI wires the rule-based `SecRule` engine,
+//! (see `talon::agentsec` module docs); this CLI wires the rule-based `SecRule` engine,
 //! which needs no training data and is real, tested detection.
 //!
-//! `sangsec::sigma_rule::SigmaRule::fires` operates on structured `(field, value)` pairs —
+//! `talon::sigma_rule::SigmaRule::fires` operates on structured `(field, value)` pairs —
 //! the shape of a parsed Windows/EDR log EVENT, not of a source file's raw bytes — so it is
 //! not a fit for "scan a directory of arbitrary files" without inventing a fake field
 //! mapping. It stays available for a caller with real structured event logs.
 
 use anyhow::{bail, Context, Result};
-use sangsec::web::adapters::{InputKind, DEFAULT_MAX_BODY_BYTES, DEFAULT_MAX_INPUT_BYTES};
-use sangsec::web::cli::WebCliOptions;
-use sangsec::web::report::Format;
-use sangsec::web::rules::{RuleSet, Severity as WebSeverity};
-use sangsec::web::util::Date;
-use sangsec::{fires, hit, lift, Cond, SecRule, Severity};
+use talon::web::adapters::{InputKind, DEFAULT_MAX_BODY_BYTES, DEFAULT_MAX_INPUT_BYTES};
+use talon::web::cli::WebCliOptions;
+use talon::web::report::Format;
+use talon::web::rules::{RuleSet, Severity as WebSeverity};
+use talon::web::util::Date;
+use talon::{fires, hit, lift, Cond, SecRule, Severity};
 use serde_json::json;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-const HELP: &str = r#"sangsec-scan — scan a directory for known-malicious byte/text patterns,
+const HELP: &str = r#"talon-scan — scan a directory for known-malicious byte/text patterns,
 or (with --web) captured web traffic for passive web-security issues
 
 USAGE:
-    sangsec-scan <PATH> [OPTIONS]
-    sangsec-scan --web <INPUT>... [OPTIONS]
+    talon-scan <PATH> [OPTIONS]
+    talon-scan --web <INPUT>... [OPTIONS]
 
 ARGS:
     <PATH>              File or directory to scan
@@ -471,7 +471,7 @@ fn main() {
     let code = match run() {
         Ok(code) => code,
         Err(e) => {
-            eprintln!("sangsec-scan: error: {e:#}");
+            eprintln!("talon-scan: error: {e:#}");
             2
         }
     };
@@ -490,7 +490,7 @@ fn run() -> Result<i32> {
     if opts.web.list_rules || opts.web.print_catalogue {
         let rules = RuleSet::builtin()?;
         if opts.web.print_catalogue {
-            print!("{}", sangsec::web::catalogue::markdown(&rules));
+            print!("{}", talon::web::catalogue::markdown(&rules));
         } else {
             for r in &rules.rules {
                 println!("{}\t{}\t{}", r.id, r.severity.as_str(), r.title);
@@ -597,7 +597,7 @@ fn run() -> Result<i32> {
         let mut labels: Vec<&String> = unmapped_labels.iter().collect();
         labels.sort();
         eprintln!(
-            "sangsec-scan: warning: {} unmapped severity label(s) (reported as null, never guessed): {}",
+            "talon-scan: warning: {} unmapped severity label(s) (reported as null, never guessed): {}",
             labels.len(),
             labels
                 .iter()
@@ -608,7 +608,7 @@ fn run() -> Result<i32> {
     }
 
     eprintln!(
-        "sangsec-scan: {files_scanned} file(s) scanned, {files_skipped} skipped, {total_findings} finding(s), {} rule(s) loaded",
+        "talon-scan: {files_scanned} file(s) scanned, {files_skipped} skipped, {total_findings} finding(s), {} rule(s) loaded",
         rules.len()
     );
 
@@ -621,7 +621,7 @@ fn run_web(opts: &Opts) -> Result<i32> {
     for d in &opts.rule_dirs {
         load_rules_from_dir(d, &mut custom)?;
     }
-    let result = sangsec::web::cli::run(WebCliOptions {
+    let result = talon::web::cli::run(WebCliOptions {
         inputs: opts.paths.clone(),
         input_kind: opts.web.input,
         base_url: opts.web.base_url.clone(),
@@ -629,7 +629,7 @@ fn run_web(opts: &Opts) -> Result<i32> {
         baseline: opts.web.baseline.clone(),
         today: opts.web.today,
         fail_on: opts.web.fail_on,
-        limits: sangsec::web::adapters::Limits {
+        limits: talon::web::adapters::Limits {
             max_body_bytes: opts.web.max_body_bytes,
             max_input_bytes: opts.web.max_input_bytes,
         },

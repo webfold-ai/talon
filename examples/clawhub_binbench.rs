@@ -5,7 +5,7 @@
 //!   for each bundle: [path_len:u32][path:bytes][content_len:u32][content:bytes]
 //!
 //! Run:
-//!   cargo run --release --example clawhub_binbench -p sangsec -- /tmp/clawhub_data.bin [--order=N]
+//!   cargo run --release --example clawhub_binbench -p talon -- /tmp/clawhub_data.bin [--order=N]
 
 use modelfold::CountLM;
 use std::collections::HashMap;

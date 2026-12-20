@@ -2,7 +2,7 @@
 //!
 //! SigmaHQ's official regression corpus (`regression_data/`) is a real log->alert test corpus,
 //! but it ships 100% as raw `.evtx` — Windows Event Log binary, not text. Nothing in
-//! wirefold/sangsec parsed this format (checked directly, no hits for evtx/binxml/crc32 anywhere
+//! wirefold/talon parsed this format (checked directly, no hits for evtx/binxml/crc32 anywhere
 //! in either crate) — this is the missing primitive, stood up here rather than treated as a wall.
 //!
 //! Grounded against a real fixture (`tests/fixtures/sample_wmic_recon.evtx`, cloned from
@@ -32,7 +32,7 @@ fn u64le(d: &[u8], o: usize) -> Option<u64> {
 
 /// One decoded EVTX record, flattened to `element.path` / `element@attr` -> value pairs (the
 /// same shape a Sysmon `<Data Name="CommandLine">...</Data>` element needs to expose its value),
-/// plus one rendered-text blob for `sangsec`'s substring-based `SecRule` engine to run against.
+/// plus one rendered-text blob for `talon`'s substring-based `SecRule` engine to run against.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EvtxRecord {
     pub record_id: u64,

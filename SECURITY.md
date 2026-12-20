@@ -6,7 +6,7 @@
 |---|---|
 | 0.1.x (pre-release, `main`) | Yes, best effort |
 
-sangsec has not been published to a package registry. Security fixes land on `main`.
+talon has not been published to a package registry. Security fixes land on `main`.
 
 ## Reporting a vulnerability
 
@@ -28,7 +28,7 @@ on request.
 ## Scope
 
 In scope: memory safety or panics reachable from untrusted input (WARC, HAR, evtx, rule text, HTML),
-path handling in `sangsec-scan`, and the mail adapter behind the `mail` feature.
+path handling in `talon-scan`, and the mail adapter behind the `mail` feature.
 
 Out of scope: detection accuracy (missed or false-positive rules). Report those as normal issues.
 The web scanner is passive by design; a finding that it sends requests is in scope.

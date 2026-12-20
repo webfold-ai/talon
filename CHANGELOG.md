@@ -3,7 +3,7 @@
 
 ### Dependencies
 
-- sangsec consumes verdict v0.1.1 by tag (Orca item 426) (`b24508d`)
+- talon consumes verdict v0.1.1 by tag (Orca item 426) (`b24508d`)
 
 **Diff vs 0.1.1:** see the compare view, e.g. `git diff v0.1.1...v0.1.2`.
 

@@ -4,9 +4,9 @@
 //! classifies via bits/byte delta from per-class background models.
 //!
 //! Run:
-//!   cargo run --release --example clawhub_codebench -p sangsec -- /tmp/clawhub/data/test.jsonl [--order=N]
+//!   cargo run --release --example clawhub_codebench -p talon -- /tmp/clawhub/data/test.jsonl [--order=N]
 
-use sangsec::agentsec::{AgentScanner, ClawHubSkill, ScannerConfig, Verdict};
+use talon::agentsec::{AgentScanner, ClawHubSkill, ScannerConfig, Verdict};
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;

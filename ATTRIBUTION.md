@@ -1,7 +1,7 @@
 # Attribution
 
-Priors, formats, lifted code and third-party data behind this repository (crate `sangsec`,
-binaries `talon`, `sangsec-scan`, `skill-scan`). Anything not verifiable from this repository alone is
+Priors, formats, lifted code and third-party data behind this repository (crate `talon`,
+binaries `talon`, `talon-scan`, `skill-scan`). Anything not verifiable from this repository alone is
 **UNVERIFIED**; it is never assumed fine.
 
 Method: source headers and comments searched for `adapted / based on / derived from / copied /

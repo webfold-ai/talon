@@ -10,7 +10,7 @@
 
 - [ ] `cargo fmt --all -- --check`
 - [ ] `cargo test --locked --lib`
-- [ ] `cargo test --locked --test web_rules --test web_scan_cli --test sangsec_scan_cli`
+- [ ] `cargo test --locked --test web_rules --test web_scan_cli --test talon_scan_cli`
 - [ ] Rule or fixture change: a fixture covers the new or changed rule
 
 ## Security

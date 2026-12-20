@@ -5,14 +5,14 @@
 # without its surrounding `[ENTITY_TYPE]` replacement — i.e., a redaction
 # regression in the pipeline.
 #
-# Compatible with sangsec::lift_semgrep.
+# Compatible with talon::lift_semgrep.
 
 rules:
   - id: darkweb-redact-bypass-email
     message: >
       A redacted output contains an email-shaped span that was not
       replaced with `[EMAIL]`. This is a redaction regression — the
-      sangsec scan should have caught it, or the redact step ran
+      talon scan should have caught it, or the redact step ran
       against the wrong file.
     severity: ERROR
     languages: [generic]
@@ -23,7 +23,7 @@ rules:
         - "*.md.redacted"
         - "*.jsonl"
     metadata:
-      author: sangsec
+      author: talon
       category: darkweb-redact-correctness
 
   - id: darkweb-redact-bypass-btc
@@ -39,7 +39,7 @@ rules:
         - "*.md.redacted"
         - "*.jsonl"
     metadata:
-      author: sangsec
+      author: talon
       category: darkweb-redact-correctness
 
   - id: darkweb-redact-bypass-onion
@@ -55,5 +55,5 @@ rules:
         - "*.md.redacted"
         - "*.jsonl"
     metadata:
-      author: sangsec
+      author: talon
       category: darkweb-redact-correctness

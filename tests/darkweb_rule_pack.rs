@@ -1,7 +1,7 @@
 //! Integration tests for the dark-web rule pack on disk.
 //!
 //! Reads every .yar file under `rules/darkweb/`, runs them through
-//! `sangsec::lift_yara` (the public surface), and asserts the structural
+//! `talon::lift_yara` (the public surface), and asserts the structural
 //! contracts:
 //!
 //!   1. Every rule lifts to a `SecRule` whose name matches the YARA rule
@@ -102,7 +102,7 @@ fn every_darkweb_rule_lifts_to_a_named_secrule() {
         let path = rules_dir().join(expected.file);
         let src =
             fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
-        let rules = sangsec::lift_yara(&src);
+        let rules = talon::lift_yara(&src);
         let found: Vec<&str> = rules
             .iter()
             .map(|r| r.name.as_str())
@@ -128,7 +128,7 @@ fn every_darkweb_rule_preserves_its_regex_pattern() {
     for expected in EXPECTED {
         let path = rules_dir().join(expected.file);
         let src = fs::read_to_string(&path).unwrap();
-        let rules = sangsec::lift_yara(&src);
+        let rules = talon::lift_yara(&src);
         let rule = rules
             .iter()
             .find(|r| r.name == expected.rule_name)
@@ -136,7 +136,7 @@ fn every_darkweb_rule_preserves_its_regex_pattern() {
 
         // The pattern must contain the regex source as a SUBSTRING.
         // (The full pattern is wrapped with `/.../` for the hit()'s regex
-        // dispatch — see sangsec::hit — so we look for the unwrapped
+        // dispatch — see talon::hit — so we look for the unwrapped
         // substring.)
         let needle = expected.must_have_pattern;
         let found = rule.patterns.iter().any(|p| p.contains(needle));
@@ -153,7 +153,7 @@ fn fires_returns_true_when_target_matches_regex_pattern() {
     // End-to-end: load the onion rule, build a target with a real-shaped
     // v3 onion address, and assert fires() returns true.
     let src = fs::read_to_string(rules_dir().join("iocs-onion.yar")).unwrap();
-    let rules = sangsec::lift_yara(&src);
+    let rules = talon::lift_yara(&src);
     let rule = rules
         .iter()
         .find(|r| r.name == "onion_v3_address")
@@ -162,7 +162,7 @@ fn fires_returns_true_when_target_matches_regex_pattern() {
     // 56-char base32 stem (random-but-valid shape) + `.onion`.
     let target = "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz4.onion";
     assert!(
-        sangsec::fires(rule, target),
+        talon::fires(rule, target),
         "expected onion_v3_address to fire on `{}`; patterns: {:?}",
         target,
         rule.patterns,
@@ -172,7 +172,7 @@ fn fires_returns_true_when_target_matches_regex_pattern() {
 #[test]
 fn fires_returns_false_when_target_does_not_match() {
     let src = fs::read_to_string(rules_dir().join("iocs-onion.yar")).unwrap();
-    let rules = sangsec::lift_yara(&src);
+    let rules = talon::lift_yara(&src);
     let rule = rules
         .iter()
         .find(|r| r.name == "onion_v3_address")
@@ -181,7 +181,7 @@ fn fires_returns_false_when_target_does_not_match() {
     // Negative: a 50-char stem is too short to match the 56-char rule.
     let short_stem = "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuv.onion";
     assert!(
-        !sangsec::fires(rule, short_stem),
+        !talon::fires(rule, short_stem),
         "onion_v3_address should NOT fire on a 50-char-stem onion: `{}`",
         short_stem,
     );
@@ -189,7 +189,7 @@ fn fires_returns_false_when_target_does_not_match() {
     // Negative: a 56-char stem that uses chars outside [0-9a-z2-7] (a '8').
     let bad_stem = "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxy8z.onion";
     assert!(
-        !sangsec::fires(rule, bad_stem),
+        !talon::fires(rule, bad_stem),
         "onion_v3_address should NOT fire when the stem contains a non-base32 char: `{}`",
         bad_stem,
     );
@@ -198,7 +198,7 @@ fn fires_returns_false_when_target_does_not_match() {
 #[test]
 fn fires_on_crypto_btc_bech32_address() {
     let src = fs::read_to_string(rules_dir().join("iocs-crypto.yar")).unwrap();
-    let rules = sangsec::lift_yara(&src);
+    let rules = talon::lift_yara(&src);
     let rule = rules
         .iter()
         .find(|r| r.name == "crypto_btc_bech32_address")
@@ -206,7 +206,7 @@ fn fires_on_crypto_btc_bech32_address() {
 
     let target = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh";
     assert!(
-        sangsec::fires(rule, target),
+        talon::fires(rule, target),
         "crypto_btc_bech32_address should fire on `{}`; patterns: {:?}",
         target,
         rule.patterns,
@@ -214,13 +214,13 @@ fn fires_on_crypto_btc_bech32_address() {
 
     // Negative: not enough chars after bc1.
     let too_short = "bc1qxy2kgdygjrsqtz";
-    assert!(!sangsec::fires(rule, too_short));
+    assert!(!talon::fires(rule, too_short));
 }
 
 #[test]
 fn fires_on_email_with_credential_hint() {
     let src = fs::read_to_string(rules_dir().join("iocs-email.yar")).unwrap();
-    let rules = sangsec::lift_yara(&src);
+    let rules = talon::lift_yara(&src);
     let rule = rules
         .iter()
         .find(|r| r.name == "email_with_credential_hint")
@@ -231,7 +231,7 @@ fn fires_on_email_with_credential_hint() {
     // hint line MUST fire.
     let cred_line = "victim@example.com:password=FAKE_dGVzdA==";
     assert!(
-        sangsec::fires(rule, cred_line),
+        talon::fires(rule, cred_line),
         "email_with_credential_hint should fire on `{}`; patterns: {:?}",
         cred_line,
         rule.patterns,
@@ -240,7 +240,7 @@ fn fires_on_email_with_credential_hint() {
     // Negative: prose with the word "password" but no `=` / `:`.
     let prose = "The password policy requires 14 characters and a digit.";
     assert!(
-        !sangsec::fires(rule, prose),
+        !talon::fires(rule, prose),
         "email_with_credential_hint should NOT fire on prose; got patterns: {:?}",
         rule.patterns,
     );
@@ -249,7 +249,7 @@ fn fires_on_email_with_credential_hint() {
 #[test]
 fn fires_on_hash_sha256() {
     let src = fs::read_to_string(rules_dir().join("iocs-hash.yar")).unwrap();
-    let rules = sangsec::lift_yara(&src);
+    let rules = talon::lift_yara(&src);
     let rule = rules
         .iter()
         .find(|r| r.name == "hash_sha256")
@@ -258,16 +258,16 @@ fn fires_on_hash_sha256() {
     // A real-shape 64-hex-char SHA-256.
     let target = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     assert!(
-        sangsec::fires(rule, target),
+        talon::fires(rule, target),
         "hash_sha256 should fire on `{}`",
         target,
     );
 
     // Negative: 63 chars (too short).
     let too_short = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde";
-    assert!(!sangsec::fires(rule, too_short));
+    assert!(!talon::fires(rule, too_short));
 
     // Negative: 65 chars (too long).
     let too_long = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0";
-    assert!(!sangsec::fires(rule, too_long));
+    assert!(!talon::fires(rule, too_long));
 }

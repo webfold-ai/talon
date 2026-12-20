@@ -1,11 +1,11 @@
 //! ClawHub Security Signals bench — CountLM agent skill scanner vs SkillSpector/VirusTotal/Static.
 //! Run:
-//!   cargo run --release --example clawhub_bench -p sangsec -- /tmp/clawhub/data/eval_holdout.jsonl
+//!   cargo run --release --example clawhub_bench -p talon -- /tmp/clawhub/data/eval_holdout.jsonl
 //!
 //! The eval_holdout split has 3,368 skills with verdicts + 3 scanner statuses.
 //! Tests train/test splits, measures accuracy, and compares against the three scanners.
 
-use sangsec::agentsec::{AgentScanner, ClawHubSkill, ScannerConfig, Verdict};
+use talon::agentsec::{AgentScanner, ClawHubSkill, ScannerConfig, Verdict};
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;

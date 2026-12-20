@@ -1,14 +1,14 @@
-//! STIX 2.1 emission for sangsec findings.
+//! STIX 2.1 emission for talon findings.
 //!
 //! One `SecRule` firing → one or more `STIX 2.1 Indicator` objects with a
 //! `pattern` field expressed as STIX patterning. The bundle is a `Bundle`
-//! whose `objects` are `Indicator`s plus a single `Identity` (sangsec) as
+//! whose `objects` are `Indicator`s plus a single `Identity` (talon) as
 //! the `created_by_ref`.
 //!
 //! ## Wire-up
 //!
-//! `sangsec/src/lib.rs` already declares this module (`pub mod stix;`).
-//! `sangsec-scan`'s `--stix <path>` flag (added in the same change) writes
+//! `talon/src/lib.rs` already declares this module (`pub mod stix;`).
+//! `talon-scan`'s `--stix <path>` flag (added in the same change) writes
 //! the result of [`stix::findings_to_stix`] to that path.
 //!
 //! ## Pattern dispatch
@@ -21,7 +21,7 @@
 //!   - `domain_*` → `[domain-name:value = '<domain>']`
 //!   - `url_*`    → `[url:value = '<url>']`
 //!   - `hash_*`   → `[file:hashes.'SHA-256' = '<b64>']`
-//!   - everything else → `[x-sangsec-rule-name = '<rule_name>']`
+//!   - everything else → `[x-talon-rule-name = '<rule_name>']`
 //!
 //! Caller is responsible for STIX patterning validation (against the
 //! `cpe/stix-2.1-pattern-validator` or similar) — this module emits
@@ -71,11 +71,11 @@ pub enum StixObject {
     },
 }
 
-/// One row of sangsec findings: (rule_name, matched_text). Passed to
-/// [`findings_to_stix`] from the sangsec-scan JSON Lines emitter.
+/// One row of talon findings: (rule_name, matched_text). Passed to
+/// [`findings_to_stix`] from the talon-scan JSON Lines emitter.
 pub type Finding = (String, String);
 
-/// Convert sangsec findings to a STIX 2.1 bundle.
+/// Convert talon findings to a STIX 2.1 bundle.
 ///
 /// `bundle_id` is the bundle's `id` (e.g., `"bundle--<uuid>"`); the caller
 /// supplies the UUID convention it prefers. Identity id is also caller-
@@ -92,15 +92,15 @@ pub fn findings_to_stix(
 
     let mut objects: Vec<StixObject> = Vec::with_capacity(findings.len() + 1);
 
-    // Identity for sangsec (one per bundle — share across Indicators).
+    // Identity for talon (one per bundle — share across Indicators).
     objects.push(StixObject::Identity {
         id: identity_id.clone(),
         spec_version: "2.1".into(),
         created: now.clone(),
         modified: now.clone(),
-        name: "sangsec".into(),
+        name: "talon".into(),
         identity_class: "system".into(),
-        description: "sangsec detection engine — SecRule over YARA/Sigma/Semgrep dialects".into(),
+        description: "talon detection engine — SecRule over YARA/Sigma/Semgrep dialects".into(),
     });
 
     // Indicator per finding, dispatched by rule-name prefix.
@@ -110,7 +110,7 @@ pub fn findings_to_stix(
         let indicator_type = indicator_type_for(rule_name);
         let label = vec![rule_name.clone()];
         let description = format!(
-            "Matched sangsec rule '{}' on text (truncated to 64 chars): {}",
+            "Matched talon rule '{}' on text (truncated to 64 chars): {}",
             rule_name,
             truncate(matched_text, 64),
         );
@@ -185,7 +185,7 @@ fn pattern_for(rule_name: &str, matched_text: &str) -> String {
     } else if rule_name.starts_with("hash_") {
         format!("[file:hashes.'SHA-256' = '{}']", escaped.to_lowercase())
     } else {
-        format!("[x-sangsec-rule-name = '{}']", rule_name)
+        format!("[x-talon-rule-name = '{}']", rule_name)
     }
 }
 
@@ -210,7 +210,7 @@ pub fn bundle_id_for(run_id: &str, finding_count: usize) -> String {
     format!("bundle--{}--{:04}", run_id, finding_count)
 }
 
-/// Identity id used by sangsec. Stable across bundles for the same run
+/// Identity id used by talon. Stable across bundles for the same run
 /// session so cross-bundle references remain valid.
 pub fn identity_id() -> String {
     "identity--a8b4f8b3-7b27-4f63-b3a4-d4f9e2a6e1c0".into()

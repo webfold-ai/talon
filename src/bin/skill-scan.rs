@@ -12,7 +12,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use sangsec::skills::{scan, Severity};
+use talon::skills::{scan, Severity};
 
 struct Opts {
     paths: Vec<PathBuf>,

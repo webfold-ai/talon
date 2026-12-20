@@ -1,9 +1,9 @@
-// iocs-domain.yar — sangsec rule pack for domain / URL IOCs.
+// iocs-domain.yar — talon rule pack for domain / URL IOCs.
 
 rule domain_high_risk_tld
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-low"
         category = "cti-domain-ioc"
     strings:
@@ -15,7 +15,7 @@ rule domain_high_risk_tld
 rule domain_punycode_idn
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-medium"
         category = "cti-domain-ioc"
     strings:
@@ -27,7 +27,7 @@ rule domain_punycode_idn
 rule url_with_ip
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-medium"
         category = "cti-url-ioc"
     strings:
@@ -39,7 +39,7 @@ rule url_with_ip
 rule url_nonstandard_scheme
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-medium"
         category = "cti-url-ioc"
     strings:

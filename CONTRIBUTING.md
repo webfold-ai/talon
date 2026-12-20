@@ -1,4 +1,4 @@
-# Contributing to sangsec
+# Contributing to talon
 
 Thanks for considering a contribution. By participating you agree to the
 [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems through [SECURITY.md](SECURITY.md),
@@ -10,7 +10,7 @@ not public issues.
 rustup toolchain install stable --component rustfmt --component clippy
 cargo build --locked --lib --bins
 cargo test --locked --lib
-cargo test --locked --test web_rules --test web_scan_cli --test sangsec_scan_cli
+cargo test --locked --test web_rules --test web_scan_cli --test talon_scan_cli
 cargo fmt --all -- --check
 cargo clippy --locked --lib --bins -- -D warnings
 ```

@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 /// Supported output formats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
-    /// One JSON object per line (default; matches the plain `sangsec-scan` convention).
+    /// One JSON object per line (default; matches the plain `talon-scan` convention).
     Jsonl,
     /// One JSON document with a summary.
     Json,
@@ -142,8 +142,8 @@ fn render_json(input: &ReportInput<'_>) -> String {
         .filter(|f| is_gating(f, input.fail_on))
         .count();
     let doc = json!({
-        "schema": "sangsec.web.report/1",
-        "tool": {"name": "sangsec-scan", "version": env!("CARGO_PKG_VERSION")},
+        "schema": "talon.web.report/1",
+        "tool": {"name": "talon-scan", "version": env!("CARGO_PKG_VERSION")},
         "summary": {
             "inputs": input.inputs,
             "records": input.records,
@@ -244,7 +244,7 @@ fn render_sarif(input: &ReportInput<'_>) -> String {
                 "logicalLocations": [{"name": f.url, "kind": "resource"}],
             }],
             "partialFingerprints": {
-                "sangsecWebV1": fnv1a_hex(&[&f.rule, &f.url, &f.evidence]),
+                "talonWebV1": fnv1a_hex(&[&f.rule, &f.url, &f.evidence]),
             },
             "properties": {
                 "url": f.url,
@@ -269,7 +269,7 @@ fn render_sarif(input: &ReportInput<'_>) -> String {
         "version": "2.1.0",
         "runs": [{
             "tool": {"driver": {
-                "name": "sangsec-scan",
+                "name": "talon-scan",
                 "version": env!("CARGO_PKG_VERSION"),
                 "informationUri": "https://github.com/webfold-ai/talon",
                 "rules": rule_defs,
@@ -312,7 +312,7 @@ fn render_junit(input: &ReportInput<'_>) -> String {
             .rules
             .rule(rule)
             .map_or("custom", |r| r.category.as_str());
-        format!("sangsec.web.{cat}")
+        format!("talon.web.{cat}")
     };
     for f in input.active {
         with_findings.insert(f.rule.clone());
@@ -364,7 +364,7 @@ fn render_junit(input: &ReportInput<'_>) -> String {
         }
     }
     format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"sangsec-scan web\" tests=\"{tests}\" failures=\"{failures}\" errors=\"0\" skipped=\"{skipped}\" time=\"0\">\n  <testsuite name=\"sangsec.web\" tests=\"{tests}\" failures=\"{failures}\" errors=\"0\" skipped=\"{skipped}\" time=\"0\">\n{cases}  </testsuite>\n</testsuites>\n"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"talon-scan web\" tests=\"{tests}\" failures=\"{failures}\" errors=\"0\" skipped=\"{skipped}\" time=\"0\">\n  <testsuite name=\"talon.web\" tests=\"{tests}\" failures=\"{failures}\" errors=\"0\" skipped=\"{skipped}\" time=\"0\">\n{cases}  </testsuite>\n</testsuites>\n"
     )
 }
 
@@ -460,7 +460,7 @@ mod tests {
             );
             assert!(r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"].is_string());
             assert!(
-                r["partialFingerprints"]["sangsecWebV1"]
+                r["partialFingerprints"]["talonWebV1"]
                     .as_str()
                     .unwrap()
                     .len()

@@ -1,6 +1,6 @@
-# sangsec-scan
+# talon-scan
 
-A real, CI-gate-friendly command-line scanner over sangsec's own `SecRule` detection
+A real, CI-gate-friendly command-line scanner over talon's own `SecRule` detection
 engine — the same `lift_yara` / `lift_sigma` / `lift_semgrep` / `hit` / `fires` functions
 in `src/lib.rs` that the library's own test suite exercises. It is not a new detection
 engine; it is a CLI wrapper that walks a directory, loads a rule corpus, and runs every
@@ -9,10 +9,10 @@ file's content through those real, already-tested functions.
 ## Usage
 
 ```sh
-cargo run --release --bin sangsec-scan -- <PATH> [OPTIONS]
+cargo run --release --bin talon-scan -- <PATH> [OPTIONS]
 
 # or, after `cargo build --release`:
-./target/release/sangsec-scan <PATH> [OPTIONS]
+./target/release/talon-scan <PATH> [OPTIONS]
 ```
 
 ```
@@ -73,7 +73,7 @@ This makes it a drop-in CI gate:
 # .gitlab-ci.yml / GitHub Actions, illustrative
 scan-agent-skills:
   script:
-    - cargo run --release --bin sangsec-scan -- ./skills --rules ./security/sigma-rules
+    - cargo run --release --bin talon-scan -- ./skills --rules ./security/sigma-rules
     # exit 1 (findings) fails the job by default; exit 0 (clean) passes;
     # exit 2 (usage/IO error) also fails the job, distinctly from real findings —
     # inspect stderr to tell the two failure modes apart.
@@ -81,11 +81,11 @@ scan-agent-skills:
 
 ## The built-in baseline ruleset
 
-With no `--rules` flag, `sangsec-scan` runs 8 hand-authored `SecRule`s covering common
+With no `--rules` flag, `talon-scan` runs 8 hand-authored `SecRule`s covering common
 AI-agent-skill / repo-payload attack classes: SSH private-key exfiltration, cloud
 credential harvesting, reverse shells, pipe-to-shell droppers, DNS exfiltration,
 obfuscated `exec`/`eval` payloads, prompt-injection markers, and environment-variable
-secret harvesting. See `builtin_rules()` in `src/bin/sangsec-scan.rs` for the exact
+secret harvesting. See `builtin_rules()` in `src/bin/talon-scan.rs` for the exact
 patterns and the severity each one declares.
 
 These eight are hand-authored here rather than lifted from a corpus, so they have no upstream
@@ -102,7 +102,7 @@ own corpus.
 
 ## Web scanning
 
-`sangsec-scan --web` is the **passive** web-security half of what template scanners such as
+`talon-scan --web` is the **passive** web-security half of what template scanners such as
 Nuclei do: it reads traffic that was *already captured* (a webfold crawl, a browser HAR export, a
 WARC archive, a directory of saved pages) and checks every response against a built-in rule pack.
 It sends no requests, replays nothing and never attempts exploitation. **Active testing (fuzzing,
@@ -112,7 +112,7 @@ added to this tool; use ZAP, Burp or Nuclei against systems you are authorised t
 ```sh
 # crawl -> capture -> gate
 webfold ... -o crawl.warc.gz                         # or export a HAR from the browser / CI
-sangsec-scan --web crawl.warc.gz --baseline .sangsec-baseline.json --format sarif --output web.sarif
+talon-scan --web crawl.warc.gz --baseline .talon-baseline.json --format sarif --output web.sarif
 echo $?                                               # 0 clean, 1 gating findings, 2 error
 ```
 
@@ -141,7 +141,7 @@ response headers, set-cookie list, content-type, body (bounded), source}`.
 > **webfold WARCs.** `webfold::warc::WarcWriter` (and `WarcWriterV2`) currently write *only the
 > response body* as the WARC block, with the page's media type in the WARC `Content-Type` header;
 > the HTTP status goes to the `<file>.cdx` sidecar and the response headers are not stored at all.
-> `sangsec-scan` reads that shape (using the sidecar for the status when it sits next to the
+> `talon-scan` reads that shape (using the sidecar for the status when it sits next to the
 > WARC), so content rules (secrets, mixed content, forms, error pages, source maps, JS libraries)
 > work on webfold output, but **header, cookie, CORS and redirect rules cannot run** until webfold
 > writes standard `application/http; msgtype=response` blocks. Until then use a HAR for those.
@@ -192,7 +192,7 @@ response body; their findings have `severity: null` (a `SecRule` has none) and a
   served source maps, known-vulnerable JavaScript libraries, open-redirect reflection (advisory).
 
 Rules are data. A rule is one of: a **native** predicate (named function plus `params`, for
-example the HSTS minimum age), a **secrule** (patterns in sangsec's one rule form, decided by
+example the HSTS minimum age), a **secrule** (patterns in talon's one rule form, decided by
 `fires`), or a **lift** from a shipped YARA/Sigma/Semgrep/ZAP-list file (`rules/web/web-errors.yar`
 and `sql-errors.txt` are lifted with `lift_yara` and `lift_zap_txt`). Each rule has an id
 (`SS-WEB-<CATEGORY>-<NNN>`), a severity, a CWE where one applies, a reference URL, a description
@@ -209,14 +209,14 @@ never fail the run unless you ask for `--fail-on info`.
    `tests/fixtures/web/README.md`): a minimal mutation of the clean base page that fires it, plus
    near misses that must not. `cargo test --test web_rules` fails if any rule has no case, if the
    clean page is not silent, if a mutation fires anything unexpected, or if a near miss fires.
-3. Regenerate the catalogue: `sangsec-scan --print-web-catalogue > docs/WEB-RULES.md`.
+3. Regenerate the catalogue: `talon-scan --print-web-catalogue > docs/WEB-RULES.md`.
 
 ### Output
 
 `--format jsonl` (default) prints one finding per line; `json` prints one document with a summary;
 `sarif` is SARIF 2.1.0 (GitHub code scanning accepts it); `junit` is JUnit XML with one failing
 test case per gating finding and one passing case per quiet rule. Finding schema
-(`sangsec.web.report/1`, stable keys):
+(`talon.web.report/1`, stable keys):
 
 ```json
 {"rule":"SS-WEB-HDR-001","severity":"medium","advisory":false,
@@ -237,10 +237,10 @@ test case per gating finding and one passing case per quiet rule. Finding schema
 Upload to GitHub code scanning:
 
 ```yaml
-- run: sangsec-scan --web crawl.har --format sarif --output web.sarif || true
+- run: talon-scan --web crawl.har --format sarif --output web.sarif || true
 - uses: github/codeql-action/upload-sarif@v3
   with: { sarif_file: web.sarif }
-- run: sangsec-scan --web crawl.har --baseline .sangsec-baseline.json   # the gate
+- run: talon-scan --web crawl.har --baseline .talon-baseline.json   # the gate
 ```
 
 ### Exit codes (web mode)
@@ -339,14 +339,14 @@ the build sandbox has no public test site).
 
 ## What is NOT wired into this CLI, and why
 
-- **`sangsec::agentsec::AgentScanner`** (the CountLM byte-level classifier described in
+- **`talon::agentsec::AgentScanner`** (the CountLM byte-level classifier described in
   `src/agentsec.rs`) is a *supervised* model: `AgentScanner::train` requires a labeled
   `ClawHubSkill` corpus (e.g. OpenClaw/clawhub-security-signals) before it can classify
   anything, and no trained model or training corpus ships in this repo. Wiring it into
-  `sangsec-scan` today would mean either shipping a fake "always clean" verdict or
+  `talon-scan` today would mean either shipping a fake "always clean" verdict or
   inventing training data — both forbidden. `agentsec` stays available as a library for a
   caller that trains its own scanner from a real, labeled dataset.
-- **`sangsec::sigma_rule::SigmaRule::fires`** operates on structured `(field, value)`
+- **`talon::sigma_rule::SigmaRule::fires`** operates on structured `(field, value)`
   pairs — the shape of a parsed Windows/EDR log *event*, not a source file's raw bytes —
   so it isn't a fit for "scan a directory of arbitrary files" without inventing a fake
   field mapping. It remains available for a caller with real structured event logs (see

@@ -1,5 +1,5 @@
 //! Untrusted-input boundary: rule source in any supported dialect, lifted into the shared
-//! `SecRule` form by `sangsec::lift`, then evaluated by `sangsec::detect` against the
+//! `SecRule` form by `talon::lift`, then evaluated by `talon::detect` against the
 //! remaining bytes. The first byte selects the dialect; the rest is the rule text, and the
 //! same text is used as the scan target. The target asserts only that lifting and matching
 //! do not panic or hang.
@@ -15,6 +15,6 @@ fuzz_target!(|data: &[u8]| {
     };
     let dialect = DIALECTS[usize::from(selector) % DIALECTS.len()];
     let text = String::from_utf8_lossy(rest);
-    let rules = sangsec::lift(dialect, &text);
-    let _ = sangsec::detect(&rules, &text);
+    let rules = talon::lift(dialect, &text);
+    let _ = talon::detect(&rules, &text);
 });

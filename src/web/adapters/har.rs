@@ -295,7 +295,7 @@ mod tests {
 
     fn write_tmp(name: &str, content: &str) -> std::path::PathBuf {
         let mut p = std::env::temp_dir();
-        p.push(format!("sangsec-har-{name}-{}.har", std::process::id()));
+        p.push(format!("talon-har-{name}-{}.har", std::process::id()));
         let mut f = File::create(&p).unwrap();
         f.write_all(content.as_bytes()).unwrap();
         p
