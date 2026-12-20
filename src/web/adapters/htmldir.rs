@@ -135,7 +135,7 @@ mod tests {
 
     fn tmpdir(name: &str) -> PathBuf {
         let mut d = std::env::temp_dir();
-        d.push(format!("sangsec-htmldir-{name}-{}", std::process::id()));
+        d.push(format!("talon-htmldir-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d

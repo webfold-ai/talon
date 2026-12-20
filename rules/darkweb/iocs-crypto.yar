@@ -1,6 +1,6 @@
-// iocs-crypto.yar — sangsec rule pack for crypto wallet IOCs.
+// iocs-crypto.yar — talon rule pack for crypto wallet IOCs.
 //
-// Compatible with `sangsec::lift_yara` (SecRule form) AND stock YARA.
+// Compatible with `talon::lift_yara` (SecRule form) AND stock YARA.
 // All patterns are byte-for-byte transliterations of the regexes maintained
 // in pii-svc's crypto detector; keep them in lockstep.
 //
@@ -9,13 +9,13 @@
 //   - one or more `$` patterns
 //   - condition `any of them`
 //
-// sangsec::lift_yara will turn each quoted-string pattern into a SecRule
+// talon::lift_yara will turn each quoted-string pattern into a SecRule
 // pattern; stock YARA will compile and run the rule as written.
 
 rule crypto_btc_bech32_address
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-high"
         category = "cti-crypto-wallet"
     strings:
@@ -27,7 +27,7 @@ rule crypto_btc_bech32_address
 rule crypto_xmr_monero_address
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-high"
         category = "cti-crypto-wallet"
     strings:
@@ -39,7 +39,7 @@ rule crypto_xmr_monero_address
 rule crypto_eth_address
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-high"
         category = "cti-crypto-wallet"
     strings:
@@ -51,7 +51,7 @@ rule crypto_eth_address
 rule crypto_ltc_address
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-medium"
         category = "cti-crypto-wallet"
     strings:
@@ -64,7 +64,7 @@ rule crypto_ltc_address
 rule crypto_bch_cashaddr
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-medium"
         category = "cti-crypto-wallet"
     strings:

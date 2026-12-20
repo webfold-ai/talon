@@ -1,4 +1,4 @@
-# cargo-deny policy for sangsec. Run from the repo root:
+# cargo-deny policy for talon. Run from the repo root:
 #   cargo deny check advisories bans licenses sources
 # CI: .github/workflows/supply-chain.yml.
 

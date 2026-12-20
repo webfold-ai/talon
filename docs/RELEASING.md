@@ -1,6 +1,6 @@
 # Releasing
 
-sangsec is pre-release (0.1.0) and not published to crates.io. This is the process as it stands.
+talon is pre-release (0.1.0) and not published to crates.io. This is the process as it stands.
 
 ## Version and changelog
 

@@ -547,7 +547,7 @@ mod tests {
 
     fn tmp(name: &str, bytes: &[u8]) -> std::path::PathBuf {
         let mut p = std::env::temp_dir();
-        p.push(format!("sangsec-warc-{name}-{}", std::process::id()));
+        p.push(format!("talon-warc-{name}-{}", std::process::id()));
         std::fs::write(&p, bytes).unwrap();
         p
     }

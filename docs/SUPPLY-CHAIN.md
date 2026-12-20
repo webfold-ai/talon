@@ -1,6 +1,6 @@
 # Supply chain
 
-How sangsec's dependencies, build tooling and CI inputs are controlled, and what is still missing.
+How talon's dependencies, build tooling and CI inputs are controlled, and what is still missing.
 
 ## Dependencies
 
@@ -30,7 +30,7 @@ How sangsec's dependencies, build tooling and CI inputs are controlled, and what
 
 ## Evidence produced
 
-- `sangsec.sbom.json`: CycloneDX SBOM, uploaded as a workflow artifact, kept 90 days (`supply-chain.yml`).
+- `talon.sbom.json`: CycloneDX SBOM, uploaded as a workflow artifact, kept 90 days (`supply-chain.yml`).
 - Scorecard results: published with `publish_results` and as SARIF in code scanning (`scorecard.yml`).
 - Dependency review on pull requests (`dependency-review.yml`; needs GitHub Advanced Security on a private repo).
 

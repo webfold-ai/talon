@@ -4,7 +4,7 @@
 //! shapes:
 //!
 //! * `native` — a named predicate from [`super::checks`] with tunable `params`.
-//! * `secrule` — patterns written directly in sangsec's one rule form ([`crate::SecRule`]): a
+//! * `secrule` — patterns written directly in talon's one rule form ([`crate::SecRule`]): a
 //!   list of literal / `/regex/` / `(?i)` patterns plus an any/all condition, decided by
 //!   [`crate::fires`].
 //! * `lift` — a rule *lifted* from a YARA, Sigma, Semgrep or ZAP-list source file shipped next to

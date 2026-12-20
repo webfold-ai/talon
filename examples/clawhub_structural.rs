@@ -6,13 +6,13 @@
 //! tool access patterns) produce byte-level differences CountLM can exploit.
 //!
 //! Run:
-//!   cargo run --release --example clawhub_structural -p sangsec -- /tmp/clawhub/data/eval_holdout.jsonl
+//!   cargo run --release --example clawhub_structural -p talon -- /tmp/clawhub/data/eval_holdout.jsonl
 
-use sangsec::agentsec::{AgentScanner, ClawHubSkill, ScannerConfig, Verdict};
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::time::Instant;
+use talon::agentsec::{AgentScanner, ClawHubSkill, ScannerConfig, Verdict};
 use wirefold::codec::msgpack;
 use wirefold::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
 

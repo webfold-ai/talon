@@ -42,7 +42,7 @@ Resolved with `cargo metadata --all-features` (this repository has no committed 
 | regex-automata | 0.4.19 | MIT OR Apache-2.0 | crates.io |
 | regex-syntax | 0.8.12 | MIT OR Apache-2.0 | crates.io |
 | rustversion | 1.0.23 | MIT OR Apache-2.0 | crates.io |
-| sangsec | 0.1.0 | Apache-2.0 | path |
+| talon | 0.1.0 | Apache-2.0 | path |
 | scopeguard | 1.2.0 | MIT OR Apache-2.0 | crates.io |
 | serde | 1.0.229 | MIT OR Apache-2.0 | crates.io |
 | serde_core | 1.0.229 | MIT OR Apache-2.0 | crates.io |

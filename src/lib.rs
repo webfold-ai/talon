@@ -1,4 +1,4 @@
-//! sangsec - the rule-firing engine behind talon, opsfold and syndesi.
+//! talon - the rule-firing engine behind talon, opsfold and syndesi.
 //!
 //! Every rule dialect lifts into one `SecRule` form, and `fires` decides it.
 //! The faces below cover detection, runtime observation, enforcement,
@@ -93,7 +93,7 @@ pub enum Cond {
 ///
 /// Every dialect already carries this field in its rule text — Sigma's `level:`, Semgrep's
 /// `severity:` — and the lifters parsed it and then DROPPED it on the floor, which is why
-/// `sangsec-scan` had to print `"severity": null` for every finding.
+/// `talon-scan` had to print `"severity": null` for every finding.
 ///
 /// Two dialects, two vocabularies, one scale (both are the real, documented label sets of
 /// their tools — Sigma's `informational|low|medium|high|critical`, Semgrep's `INFO|WARNING|
@@ -1006,7 +1006,7 @@ pub fn lift_zap_txt(name: &str, src: &str) -> SecRule {
 /// other spelling seen in the wild) — or Sigma's own top-level `level:` key, the same field
 /// under Sigma's name. The latter matters because Sigma rule files are YAML too and this walk
 /// is deliberately format-agnostic: a `.yml` Sigma file loaded through the semgrep dialect (which
-/// is exactly how `sangsec-scan --rules rules/darkweb/sigma` loads it — the extension, not the
+/// is exactly how `talon-scan --rules rules/darkweb/sigma` loads it — the extension, not the
 /// content, picks the dialect) still reports its real `level:` instead of going blind. An
 /// unknown value yields `None` plus the raw label, which the CLI reports — never guessed (see
 /// `Severity::from_label`).
@@ -1425,7 +1425,7 @@ fn edr_category_state(exe: &str, reasons: &[String], chain: &[String]) -> String
 /// Bootstrap label for one training example: a NEW, deliberately simple
 /// mapping (kill-chain > fileless > weak-signal-only) used ONLY to seed the
 /// advisory classifier's training set. This is not, and does not replace,
-/// any pre-existing sangsec heuristic — `AttackCategory` never existed before
+/// any pre-existing talon heuristic — `AttackCategory` never existed before
 /// this block. It exists so `verdict::Engine::distill` has a ground truth to
 /// learn from; the classifier's whole value-add over just hardcoding this
 /// same `if/else` at the call site is generalizing to exe/ancestry text it
@@ -1443,10 +1443,10 @@ fn bootstrap_attack_category(reasons: &[String]) -> AttackCategory {
 
 /// Labeled training examples for the advisory `AttackCategory` engine.
 ///
-/// Only ONE of these is drawn verbatim from an existing sangsec test fixture
+/// Only ONE of these is drawn verbatim from an existing talon test fixture
 /// (`edr_pass_isolates_a_reverse_shell_ancestry` / the identical ancestry
 /// asserted in `kill_chain_examples_match_the_lean_source_exactly`) — marked
-/// REAL below. sangsec's test suite has no other fixture exercising a
+/// REAL below. talon's test suite has no other fixture exercising a
 /// completed kill chain with different binaries, a lone `fileless` hit, or a
 /// lone weak (`origin`/`intel`) hit, so the remaining examples are SYNTHETIC
 /// (fabricated process/ancestry scenarios) per this workspace's
@@ -2168,7 +2168,7 @@ pub fn lint_path(
 // (a genuine, narrower store than a full SQL/relational-graph engine: namespaced key→value,
 // matching what `ingest`/`scan`/`edr`/`comply`/`enforce revoke` actually read/write).
 // The fold-native form: one `apeiron::map::hashtrinity::Table` keyed by `(namespace, key)`,
-// persisted atomically as `<db>/sangsec.kv.json`. No foreign DB.
+// persisted atomically as `<db>/talon.kv.json`. No foreign DB.
 // ════════════════════════════════════════════════════════════════════
 
 /// A shared sec-KV store: rows by `(namespace, key)`, one JSON file.
@@ -2215,12 +2215,12 @@ impl SecDb {
 /// matching the store's own real behaviour
 /// (verified directly: the EDR command with a brand-new nested
 /// path creates the whole tree and writes `<path>/findings.kvlog`). The store file lives at
-/// a fixed name inside that directory — `<path>/sangsec.kv.json` — and the `<db>` argument's own
+/// a fixed name inside that directory — `<path>/talon.kv.json` — and the `<db>` argument's own
 /// behavior (auto-created directory) matches.
 pub async fn open_sec_db(path: &Path) -> Result<SharedSecDb> {
     std::fs::create_dir_all(path)
         .with_context(|| format!("creating sec db directory {}", path.display()))?;
-    let store = SecDb::load(&path.join("sangsec.kv.json"))?;
+    let store = SecDb::load(&path.join("talon.kv.json"))?;
     Ok(Arc::new(std::sync::Mutex::new(store)))
 }
 
@@ -2514,7 +2514,7 @@ mod tests {
             .any(|p| p.contains("EncodedCommand")));
     }
 
-    /// REGRESSION (found + fixed 2026-07-26 auditing sangsec against real Sigma content, before
+    /// REGRESSION (found + fixed 2026-07-26 auditing talon against real Sigma content, before
     /// wiring any live enforcement): Sigma's `*value*` is a glob wildcard (`contains` semantics)
     /// — the value string itself never carries literal `*` characters. `quoted_by` used to
     /// extract the quoted text VERBATIM, asterisks included, so the pattern `hit()` checked for
@@ -2536,7 +2536,7 @@ mod tests {
     }
 
     /// The "drop-in replace for a wholly unfamiliar repo" capability: a rule format that has
-    /// NEVER been wired into `sangsec` — invented here, field names deliberately unlike
+    /// NEVER been wired into `talon` — invented here, field names deliberately unlike
     /// semgrep's (`rule_name`/`match_on` instead of `id`/`pattern`) — standing in for a bespoke
     /// repo's own convention that hasn't been checked against a real example. (OWASP ZAP itself
     /// IS separately verified against its real signature files below — `zap_xml_and_txt_...` —
@@ -3226,8 +3226,8 @@ mod tests {
 
     #[test]
     fn seal_unseal_round_trips_exactly_and_detects_tamper() {
-        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("target-scratch-sangsec-seal");
+        let dir =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target-scratch-talon-seal");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let resource = dir.join("secret.txt");
@@ -3283,8 +3283,8 @@ mod tests {
 
     #[test]
     fn lint_finds_real_friction_against_a_loaded_ruleset() {
-        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("target-scratch-sangsec-lint");
+        let dir =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target-scratch-talon-lint");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let target = dir.join("target.txt");
@@ -3302,7 +3302,7 @@ mod tests {
     #[tokio::test]
     async fn kv_store_round_trips_through_real_sqlite() {
         let dir =
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target-scratch-sangsec-kv");
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target-scratch-talon-kv");
         let _ = std::fs::remove_dir_all(&dir);
         let pool = open_sec_db(&dir).await.unwrap();
         kv_set(&pool, "findings", "yara:Bad:x.js", "malicious")
@@ -3326,20 +3326,20 @@ mod tests {
     #[tokio::test]
     async fn open_sec_db_creates_a_brand_new_nested_directory_tree() {
         let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("target-scratch-sangsec-nested")
+            .join("target-scratch-talon-nested")
             .join("deep")
             .join("path");
         let _ = std::fs::remove_dir_all(
             std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("target-scratch-sangsec-nested"),
+                .join("target-scratch-talon-nested"),
         );
         assert!(!dir.exists());
         let pool = open_sec_db(&dir).await.unwrap();
         kv_set(&pool, "findings", "k", "v").await.unwrap();
-        assert!(dir.join("sangsec.kv.json").exists());
+        assert!(dir.join("talon.kv.json").exists());
         let _ = std::fs::remove_dir_all(
             std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("target-scratch-sangsec-nested"),
+                .join("target-scratch-talon-nested"),
         );
     }
 }

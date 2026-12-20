@@ -1,4 +1,4 @@
-//! End-to-end tests for `sangsec-scan --web`: real compiled binary, real input files (HAR, WARC
+//! End-to-end tests for `talon-scan --web`: real compiled binary, real input files (HAR, WARC
 //! plain/gzip, directories), exit codes, output formats, baseline expiry and determinism.
 
 use serde_json::{json, Value};
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn bin() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_sangsec-scan"))
+    PathBuf::from(env!("CARGO_BIN_EXE_talon-scan"))
 }
 
 fn fixture(name: &str) -> PathBuf {
@@ -20,7 +20,7 @@ fn fixture(name: &str) -> PathBuf {
 fn tempdir(name: &str) -> PathBuf {
     let mut d = std::env::temp_dir();
     d.push(format!(
-        "sangsec-web-test-{name}-{}-{}",
+        "talon-web-test-{name}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -35,7 +35,7 @@ fn run(args: &[&str]) -> Output {
     Command::new(bin())
         .args(args)
         .output()
-        .expect("run sangsec-scan")
+        .expect("run talon-scan")
 }
 
 fn stdout(o: &Output) -> String {
@@ -194,7 +194,7 @@ fn sarif_and_json_and_junit_shapes() {
         serde_json::from_str(&stdout(&run(&["--web", p, "--format", "sarif"]))).unwrap();
     assert_eq!(sarif["version"], "2.1.0");
     let run0 = &sarif["runs"][0];
-    assert_eq!(run0["tool"]["driver"]["name"], "sangsec-scan");
+    assert_eq!(run0["tool"]["driver"]["name"], "talon-scan");
     assert_eq!(
         run0["tool"]["driver"]["rules"].as_array().unwrap().len(),
         53
@@ -211,7 +211,7 @@ fn sarif_and_json_and_junit_shapes() {
 
     let json: Value =
         serde_json::from_str(&stdout(&run(&["--web", p, "--format", "json"]))).unwrap();
-    assert_eq!(json["schema"], "sangsec.web.report/1");
+    assert_eq!(json["schema"], "talon.web.report/1");
     assert_eq!(json["summary"]["records"], 2);
     assert_eq!(json["summary"]["fail_on"], "low");
     assert!(json["summary"]["gating"].as_u64().unwrap() > 0);
@@ -427,7 +427,7 @@ fn exit_codes_and_fail_on() {
 
     // errors
     assert_eq!(
-        run(&["--web", "/nonexistent/sangsec-web-input"])
+        run(&["--web", "/nonexistent/talon-web-input"])
             .status
             .code(),
         Some(2)

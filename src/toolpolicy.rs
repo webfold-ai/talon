@@ -1,4 +1,4 @@
-//! Tool policy — sangsec's answer to `nolabs-ai/nono`: per-tool, least-privilege
+//! Tool policy — talon's answer to `nolabs-ai/nono`: per-tool, least-privilege
 //! rules for the commands an agent delegates work to, evaluated fail-closed.
 //!
 //! ## The shape

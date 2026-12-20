@@ -1,4 +1,4 @@
-// iocs-hash.yar — sangsec rule pack for hash IOCs.
+// iocs-hash.yar — talon rule pack for hash IOCs.
 // Each rule's pattern is a structural check: any 32/40/64 hex string of
 // the right shape is flagged. Operators cross-check against their own
 // intel feeds before elevating to confirmed IOC.
@@ -6,7 +6,7 @@
 rule hash_md5
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-low"
         category = "cti-hash-ioc"
     strings:
@@ -18,7 +18,7 @@ rule hash_md5
 rule hash_sha1
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-low"
         category = "cti-hash-ioc"
     strings:
@@ -30,7 +30,7 @@ rule hash_sha1
 rule hash_sha256
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-low"
         category = "cti-hash-ioc"
     strings:
@@ -42,7 +42,7 @@ rule hash_sha256
 rule hash_sha512
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-low"
         category = "cti-hash-ioc"
     strings:

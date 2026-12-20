@@ -1,7 +1,7 @@
 //! talon - mail-security operational adapter.
 //!
 //! Speaks the wire protocols (PMG SMTP proxy, and `sec` for the rule engine in
-//! `sangsec/src/lib.rs`) and computes the residual-floor verdict directly in Rust:
+//! `talon/src/lib.rs`) and computes the residual-floor verdict directly in Rust:
 //! md5+membership for hash corpora, regex match for scored/ndb/ldb corpora
 //! (`boundary_verdict`/`merge_verdict`/`scan_message`). The verdict is exact - no Boolean is
 //! fabricated.
@@ -997,7 +997,7 @@ async fn release_quarantine(db: &SharedQuarantineDb, id: i64) -> Result<bool> {
 /// the whole binary from compiling). A minimal HTTP/1.1 responder over the SAME
 /// `list_quarantine_db`/`release_quarantine` the `quarantine-db-list`/`quarantine-db-release`
 /// CLI commands already use — the Yew/Leptos front-end Cargo.toml's own comment names this
-/// crate's REST surface as consuming exactly this. Bedrock cannot serve it (bedrock→sangsec
+/// crate's REST surface as consuming exactly this. Bedrock cannot serve it (bedrock→talon
 /// cycle), so the wire is hand-rolled on tokio's TcpListener: GET /quarantine, POST
 /// /quarantine/<id>/release. No foreign web stack.
 async fn serve_admin(listen: &str, db: &Path) -> Result<()> {
@@ -1690,7 +1690,7 @@ fn usage() -> ! {
     eprintln!("  quarantine-list <dir>              list quarantined messages from <dir>");
     eprintln!();
     eprintln!(
-        "  sec <args…>                        the rule engine's faces from a shell (`sangsec/src/lib.rs`):"
+        "  sec <args…>                        the rule engine's faces from a shell (`talon/src/lib.rs`):"
     );
     eprintln!(
         "    sec lint <ruleset> <dir|file>       universal linter — friction over a loaded ruleset"
@@ -1714,14 +1714,12 @@ fn usage() -> ! {
     );
     eprintln!("    sec query/enforce/ingest/respond/check/normalize/grammar   the remaining faces");
     eprintln!(
-        "                                     (<db> is a local SQLite file - the sangsec_kv store,"
+        "                                     (<db> is a local SQLite file - the talon_kv store,"
     );
     eprintln!(
         "                                      a namespaced key-value store, narrower than a full"
     );
-    eprintln!(
-        "                                      SQL engine - see sangsec.rs's module doc)"
-    );
+    eprintln!("                                      SQL engine - see talon.rs's module doc)");
     std::process::exit(64);
 }
 
@@ -2094,25 +2092,25 @@ mod tests {
 
 // ── the CLI dispatch (absorbed from talon) ──
 
-use sangsec::{
+use std::collections::HashMap;
+use talon::{
     detect, drop_rule, edr_pass, eval_compliance, frictionless, kill_cmd, kv_replay, kv_set,
     lean_trim, lift, lint_path, load_byte_law, load_grammar, normalize, observe_binaries,
     open_sec_db, parse_controls, parse_lint_rules, parse_policy, scan_sbom, seal, unseal,
     UnsealResult,
 };
-use std::collections::HashMap;
 
 pub const USAGE: &str = "talon sec - the rule engine's faces from a shell
  DETECT (FOLD)   content rules — YARA · Sigma · Semgrep all lift into one SecRule (friction)
    talon sec detect <yara|sigma|semgrep> <rules-file> <target>
- QUERY           lists a KV namespace (the sangsec_kv store is key-value, not a full SQL engine)
+ QUERY           lists a KV namespace (the talon_kv store is key-value, not a full SQL engine)
    talon sec query <db> <namespace>
  OBSERVE (graph) runtime behaviour — eBPF/Tetragon events → the kill-chain (4th face)
    talon sec observe <tetragon-events.json>
  ENFORCE (-1)    the response cut — firewall · process · identity
    talon sec enforce drop <ip> | kill <pid> | revoke <db> <principal>
    talon sec respond <db> <ip>                     IOC membership -> the -1 firewall cut
- CONNECT         every face -> the local sangsec_kv store (SQLite; namespaced key-value)
+ CONNECT         every face -> the local talon_kv store (SQLite; namespaced key-value)
    talon sec ingest <db> <dialect> <rules> <target>
  SCAN (SCA)      SBOM package@version in vulndb -> findings
    talon sec scan <db> <sbom-file>
@@ -2161,7 +2159,7 @@ async fn dispatch_cmd(cmd: &str, rest: &[String]) -> Result<()> {
         ("query", [db, ns]) => {
             let pool = open_sec_db(Path::new(db)).await?;
             let rows = kv_replay(&pool, ns).await?;
-            println!("── query: namespace '{ns}' · {} row(s) (KV list - the store is key-value, see sangsec crate doc) ──", rows.len());
+            println!("── query: namespace '{ns}' · {} row(s) (KV list - the store is key-value, see talon crate doc) ──", rows.len());
             for (k, v) in &rows {
                 println!("  {k} = {v}");
             }
@@ -2191,7 +2189,7 @@ async fn dispatch_cmd(cmd: &str, rest: &[String]) -> Result<()> {
         ("enforce", [sub, db, principal]) if sub == "revoke" => {
             let pool = open_sec_db(Path::new(db)).await?;
             kv_set(&pool, "aim", principal, "revoked").await?;
-            println!("\u{26d4} revoked {principal} — identity -1 cut (kv-backed; a single-record revocation, not a cascading relational graph - see sangsec crate doc)");
+            println!("\u{26d4} revoked {principal} — identity -1 cut (kv-backed; a single-record revocation, not a cascading relational graph - see talon crate doc)");
             Ok(())
         }
         ("ingest", [db, dialect, rule_file, target]) => {
@@ -2211,7 +2209,7 @@ async fn dispatch_cmd(cmd: &str, rest: &[String]) -> Result<()> {
                 .await?;
             }
             println!(
-                "⇒ ingested {} finding(s) → sangsec_kv `findings` ({dialect} → kv connector)",
+                "⇒ ingested {} finding(s) → talon_kv `findings` ({dialect} → kv connector)",
                 fired.len()
             );
             Ok(())

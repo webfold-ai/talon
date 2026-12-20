@@ -2,7 +2,7 @@
 //!
 //! The pipeline is: **adapters** ([`adapters`]: HAR, WARC, saved-HTML directory) normalise each
 //! captured exchange into a [`WebRecord`]; the **rule pack** ([`rules`], data in `rules/web/`)
-//! evaluates it with sangsec's `SecRule` engine plus native predicates ([`checks`]); a
+//! evaluates it with talon's `SecRule` engine plus native predicates ([`checks`]); a
 //! **baseline** ([`baseline`]) suppresses accepted findings until their expiry date; and
 //! **reports** ([`report`]) render JSON, SARIF 2.1.0 or JUnit XML.
 //!

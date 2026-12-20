@@ -10,7 +10,7 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  CARETAKERS_BUMP_PACKAGE: sangsec
+  CARETAKERS_BUMP_PACKAGE: talon
 
 permissions:
   contents: read

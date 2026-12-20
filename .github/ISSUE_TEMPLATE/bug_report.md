@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Something in sangsec behaves incorrectly
+about: Something in talon behaves incorrectly
 labels: bug
 ---
 
@@ -12,4 +12,4 @@ labels: bug
 Command, rule file or input (redact anything sensitive), and the output.
 
 **Environment**
-`sangsec` version or commit, `rustc --version`, OS.
+`talon` version or commit, `rustc --version`, OS.

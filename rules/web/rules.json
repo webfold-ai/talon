@@ -1,5 +1,5 @@
 {
-  "schema": "sangsec.web.rules/1",
+  "schema": "talon.web.rules/1",
   "rules": [
     {
       "id": "SS-WEB-HDR-001",

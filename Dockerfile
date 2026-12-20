@@ -1,24 +1,24 @@
 # syntax=docker/dockerfile:1.7
 #
-# sangsec runtime image
+# talon runtime image
 # ======================
 #
-# Multi-stage musl/Alpine. sangsec is a library crate plus a feature-
+# Multi-stage musl/Alpine. talon is a library crate plus a feature-
 # gated `talon` mail-adapter binary; the default Dockerfile builds the lib
 # + skeleton bin (no `mail` feature) so the image can run on hardened
 # systems where tokio's full feature set (used by the adapter) isn't
 # needed.
 #
 # Build:
-#   docker build -t sangsec:latest --build-arg BINARY=talon \
+#   docker build -t talon:latest --build-arg BINARY=talon \
 #       --build-arg FEATURES=mail .
-#   docker build -t sangsec-lib:latest --build-arg BINARY=sangsec .
+#   docker build -t talon-lib:latest --build-arg BINARY=talon .
 #
 # Cross-compile: TARGET=x86_64-unknown-linux-musl
 
 ARG RUST_BUILDER_IMAGE=rust:1.88-alpine
 ARG RUNTIME_IMAGE=alpine:3.20
-ARG BINARY=sangsec
+ARG BINARY=talon
 ARG FEATURES=""
 ARG TARGET=x86_64-unknown-linux-musl
 
@@ -33,11 +33,11 @@ ARG BINARY
 ARG FEATURES
 ARG TARGET
 
-# sangsec's heavy native chain is hashtrinity + modelfold + verdict
+# talon's heavy native chain is hashtrinity + modelfold + verdict
 # (each vendored pure-Rust, but they pull in rand/rayon/etc. that
 # emit code under `cfg` flags we don't want to chase on Alpine).
 # Static openssl is for the `ring` musl build path even though
-# sangsec itself doesn't depend on ring — downstream consumers do.
+# talon itself doesn't depend on ring — downstream consumers do.
 # Alpine package versions are left floating so the builder picks up security
 # fixes between rust:*-alpine releases; pinning them would break on each one.
 # hadolint ignore=DL3018
@@ -61,13 +61,13 @@ COPY Cargo.toml Cargo.lock ./
 RUN mkdir -p src/bin && echo 'fn main(){}' > src/lib.rs && \
     echo 'fn main(){}' > src/bin/talon.rs && \
     cargo build --release --target "${TARGET}" --locked && \
-    rm -rf src "target/${TARGET}/release/deps/sangsec"*
+    rm -rf src "target/${TARGET}/release/deps/talon"*
 
 # Real source.
 COPY . .
 
 # Build the lib always. The default bin comes from `cargo build` if
-# the package has a default bin; sangsec is lib-only, so we always
+# the package has a default bin; talon is lib-only, so we always
 # invoke the optional talon bin with the `mail` feature when
 # BINARY=talon, otherwise skip the bin step.
 RUN if [ "${BINARY}" = "talon" ]; then \
@@ -106,14 +106,14 @@ RUN apk add --no-cache \
 COPY --from=builder /usr/local/bin/${BINARY} /usr/local/bin/
 COPY --from=builder /usr/local/share/ /usr/local/share/
 
-RUN addgroup -g 65532 sangsec 2>/dev/null || true; \
-    adduser -u 65532 -G sangsec -s /sbin/nologin -D sangsec 2>/dev/null || true
+RUN addgroup -g 65532 talon 2>/dev/null || true; \
+    adduser -u 65532 -G talon -s /sbin/nologin -D talon 2>/dev/null || true
 USER 65532:65532
 
 # Default to running the lib path; a consumer who wants the bin
 # overrides CMD. The talon bin is an SMTP filter (PMG wire) and
 # won't fit in `cmd --help`.
-ENTRYPOINT ["/usr/local/bin/sangsec"]
+ENTRYPOINT ["/usr/local/bin/talon"]
 CMD ["--help"]
 
 # ----------------------------------------------------------------------------
@@ -124,7 +124,7 @@ ARG BUILD_DATE=unknown
 ARG IMAGE_VERSION=dev
 
 LABEL org.opencontainers.image.title="${BINARY}" \
-      org.opencontainers.image.description="sangsec — SecRule library + talon mail adapter" \
+      org.opencontainers.image.description="talon — SecRule library + talon mail adapter" \
       org.opencontainers.image.source="https://github.com/webfold-ai/talon" \
       org.opencontainers.image.revision="${VCS_REF}" \
       org.opencontainers.image.created="${BUILD_DATE}" \

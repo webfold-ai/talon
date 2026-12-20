@@ -1,6 +1,6 @@
 # darkweb-policy.tsv
 #
-# Loaded by `sangsec::parse_policy`. Maps finding patterns (regex substrings)
+# Loaded by `talon::parse_policy`. Maps finding patterns (regex substrings)
 # to a control id + effect (violates | satisfies).
 #
 # Convention: a finding rule name appears in the `pattern` column, the

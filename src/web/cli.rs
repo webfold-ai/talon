@@ -1,4 +1,4 @@
-//! The `sangsec-scan --web` driver, kept in the library so integration tests can exercise it
+//! The `talon-scan --web` driver, kept in the library so integration tests can exercise it
 //! in-process. The binary only parses flags, writes the report and sets the exit status.
 
 use super::adapters::{InputKind, Limits};
@@ -118,13 +118,13 @@ pub fn run(opts: WebCliOptions) -> Result<WebCliResult> {
 
     let mut diagnostics = Vec::new();
     for e in &outcome.errors {
-        diagnostics.push(format!("sangsec-scan: error: {e}"));
+        diagnostics.push(format!("talon-scan: error: {e}"));
     }
     for w in &warnings {
-        diagnostics.push(format!("sangsec-scan: warning: {w}"));
+        diagnostics.push(format!("talon-scan: warning: {w}"));
     }
     diagnostics.push(format!(
-        "sangsec-scan: web: {} input(s), {} record(s) scanned, {} skipped, {} body(ies) truncated, {} finding(s) ({} gating, {} suppressed by baseline), {} rule(s) loaded",
+        "talon-scan: web: {} input(s), {} record(s) scanned, {} skipped, {} body(ies) truncated, {} finding(s) ({} gating, {} suppressed by baseline), {} rule(s) loaded",
         outcome.stats.inputs,
         outcome.stats.records,
         outcome.stats.skipped,

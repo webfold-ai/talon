@@ -1,25 +1,25 @@
 # talon
 
-Vet untrusted agent skills, repositories and payloads before you run them. talon is a Rust library (`sangsec`) and a set of scanners: one `SecRule` form that YARA, Sigma, Semgrep and ZAP rules all lift into, a file-tree scanner for CI, a passive web scanner over captured traffic, a Windows event-log reader, and an optional mail filter. The same rule-firing logic exists once and every surface shares it.
+Vet untrusted agent skills, repositories and payloads before you run them. talon is a Rust library (`talon`) and a set of scanners: one `SecRule` form that YARA, Sigma, Semgrep and ZAP rules all lift into, a file-tree scanner for CI, a passive web scanner over captured traffic, a Windows event-log reader, and an optional mail filter. The same rule-firing logic exists once and every surface shares it.
 
 [![CI](https://github.com/webfold-ai/talon/actions/workflows/ci.yml/badge.svg)](https://github.com/webfold-ai/talon/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/webfold-ai/talon/badge)](https://securityscorecards.dev/viewer/?uri=github.com/webfold-ai/talon)
 
 ## What it is for
 
-- **Vetting something before you run it.** `sangsec-scan` runs 8 built-in rules over a directory of agent skills, a repository checkout or a payload and reports what fires. `skill-scan` reads skill directories (`SKILL.md` plus bundled files) and flags instruction overrides, risky commands and near-duplicate skills.
+- **Vetting something before you run it.** `talon-scan` runs 8 built-in rules over a directory of agent skills, a repository checkout or a payload and reports what fires. `skill-scan` reads skill directories (`SKILL.md` plus bundled files) and flags instruction overrides, risky commands and near-duplicate skills.
 - **Running your own corpus in CI.** `--rules <dir>` loads YARA and Semgrep-dialect YAML on top of the built-ins, findings print as JSON Lines and the exit code gates the job.
 - **Checking captured web traffic.** `--web` reads a HAR 1.2 export, a WARC or a directory of saved HTML against 53 built-in rules and writes JSONL, JSON, SARIF 2.1.0 or JUnit.
-- **Filtering mail.** The optional `mail` feature builds `talon`, an SMTP content filter in the shape Postfix/PMG expects, driven by ClamAV, SpamAssassin-style and SangSec corpora, with a quarantine store.
+- **Filtering mail.** The optional `mail` feature builds `talon`, an SMTP content filter in the shape Postfix/PMG expects, driven by ClamAV, SpamAssassin-style and Talon corpora, with a quarantine store.
 
 ## Surfaces
 
 | Surface | Where | What you get |
 |---|---|---|
-| Library `sangsec` | `src/lib.rs` | `lift`, `detect`, `hit` and `fires` over one `SecRule` form; OBSERVE (`observe_binaries`), ENFORCE (`drop_rule`, `kill_cmd`), EDR (`edr_pass`), COMPLY (`parse_controls`, `parse_policy`, `eval_compliance`, `control_status`), SEAL (`seal`, `unseal`), LAW (`load_byte_law`, `frictionless`, `normalize`, `load_grammar`), LINT (`parse_lint_rules`, `lint_path`), SCA (`scan_sbom`), the local store (`SecDb`, `kv_set`, `kv_replay`) and STIX output (`findings_to_stix`). |
+| Library `talon` | `src/lib.rs` | `lift`, `detect`, `hit` and `fires` over one `SecRule` form; OBSERVE (`observe_binaries`), ENFORCE (`drop_rule`, `kill_cmd`), EDR (`edr_pass`), COMPLY (`parse_controls`, `parse_policy`, `eval_compliance`, `control_status`), SEAL (`seal`, `unseal`), LAW (`load_byte_law`, `frictionless`, `normalize`, `load_grammar`), LINT (`parse_lint_rules`, `lint_path`), SCA (`scan_sbom`), the local store (`SecDb`, `kv_set`, `kv_replay`) and STIX output (`findings_to_stix`). |
 | Windows event logs | `src/evtx.rs`, `src/sigma_rule.rs` | `parse_evtx` decodes a `.evtx` file into records (field/value pairs plus rendered text); `parse_sigma_rule` and `SigmaRule::fires` match a Sigma rule's selections and boolean condition over those fields. |
 | Web scanner (passive) | `src/web/` | HAR 1.2, WARC and saved-HTML adapters, a 53-rule pack with native predicates and lifted YARA/ZAP lists, a baseline with per-entry expiry, and JSONL/JSON/SARIF/JUnit reports. It sends no requests. |
-| `sangsec-scan` | `src/bin/sangsec-scan.rs` | The CLI over the tree scanner and the web scanner, with `--rules`, `--no-builtin`, `--max-bytes`, `--baseline`, `--fail-on` and `--today`. |
+| `talon-scan` | `src/bin/talon-scan.rs` | The CLI over the tree scanner and the web scanner, with `--rules`, `--no-builtin`, `--max-bytes`, `--baseline`, `--fail-on` and `--today`. |
 | `skill-scan` | `src/bin/skill-scan.rs` | Static quality and security gate for agent skill directories; JSON Lines or `--text`, `--overlap-threshold`, `--fail-on`. |
 | `talon` (feature `mail`) | `src/bin/talon.rs` | Mail-security adapter: `serve-pmg` SMTP filter, the four corpora, the quarantine store, and `talon sec` for the library's faces from a shell. |
 
@@ -29,9 +29,9 @@ The crate is not on crates.io yet; build it from this repository.
 
 ```sh
 cargo build --release --bins
-./target/release/sangsec-scan tests/fixtures/mail                      # 8 built-in rules, clean tree
-./target/release/sangsec-scan tests/fixtures/mail --rules rules/darkweb   # + the 25-rule pack
-./target/release/sangsec-scan --web tests/fixtures/web/webfold.warc --format sarif --output web.sarif
+./target/release/talon-scan tests/fixtures/mail                      # 8 built-in rules, clean tree
+./target/release/talon-scan tests/fixtures/mail --rules rules/darkweb   # + the 25-rule pack
+./target/release/talon-scan --web tests/fixtures/web/webfold.warc --format sarif --output web.sarif
 cargo build --release --features mail --bin talon
 ./target/release/talon scan tests/fixtures/mail/payload.txt --ndb-corpus tests/fixtures/mail/sample.ndb
 ```
@@ -82,11 +82,11 @@ After the expiry date the entry stops suppressing and the finding gates again; `
 
 ## Built-in rules
 
-**8 tree rules** (`builtin_rules()` in `src/bin/sangsec-scan.rs`): `ssh-private-key-exfil` (critical), `cloud-credential-harvesting` (high), `reverse-shell` (critical), `pipe-to-shell-dropper` (high), `dns-exfiltration` (high), `obfuscated-exec` (high), `prompt-injection-marker` (medium), `env-secret-harvesting` (medium).
+**8 tree rules** (`builtin_rules()` in `src/bin/talon-scan.rs`): `ssh-private-key-exfil` (critical), `cloud-credential-harvesting` (high), `reverse-shell` (critical), `pipe-to-shell-dropper` (high), `dns-exfiltration` (high), `obfuscated-exec` (high), `prompt-injection-marker` (medium), `env-secret-harvesting` (medium).
 
 **53 web rules**, each with an id `SS-WEB-<CATEGORY>-<NNN>`, a severity, a CWE where one applies, a reference and remediation text: 6 critical, 9 high, 19 medium, 13 low, 6 info. The categories are security headers, CORS, cookies, mixed content, forms, SRI, secrets and PII, exposure (error pages, source maps, vulnerable JS libraries, directory listings) and open-redirect reflection.
 
-**The dark-web rule pack** (`rules/darkweb/`, 25 rules in YARA, Sigma and Semgrep form) is data you pass with `--rules rules/darkweb`: crypto, domain, e-mail, hash and onion indicators, ransomware and credential-dump Sigma rules, and a PII redaction Semgrep rule. `sangsec-scan` loads it at runtime.
+**The dark-web rule pack** (`rules/darkweb/`, 25 rules in YARA, Sigma and Semgrep form) is data you pass with `--rules rules/darkweb`: crypto, domain, e-mail, hash and onion indicators, ransomware and credential-dump Sigma rules, and a PII redaction Semgrep rule. `talon-scan` loads it at runtime.
 
 ## How it compares
 
@@ -155,7 +155,7 @@ The quarantine is a store, not a sandbox: nothing executes the message.
 cargo build --release --bins
 cargo build --release --features mail --bin talon
 cargo test --lib                                                    # 166 passed, 5 ignored
-cargo test --test web_rules --test web_scan_cli --test sangsec_scan_cli   # 10 + 14 + 8 passed
+cargo test --test web_rules --test web_scan_cli --test talon_scan_cli   # 10 + 14 + 8 passed
 cargo test --features mail --bin talon                               # 8 passed
 ```
 

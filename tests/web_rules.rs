@@ -16,13 +16,13 @@
 //! Strings in fixtures may contain `<~>`, which is removed on load. It lets credential-shaped test
 //! tokens live in the repo split in two so secret scanners do not mistake them for real ones.
 
-use sangsec::web::record::WebRecord;
-use sangsec::web::report::{render, Format, ReportInput};
-use sangsec::web::rules::{Finding, RuleSet, Severity};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
+use talon::web::record::WebRecord;
+use talon::web::report::{render, Format, ReportInput};
+use talon::web::rules::{Finding, RuleSet, Severity};
 
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/web")
@@ -409,11 +409,11 @@ fn builtin_rule_metadata_is_complete() {
 #[test]
 fn catalogue_file_is_up_to_date() {
     let rules = RuleSet::builtin().unwrap();
-    let generated = sangsec::web::catalogue::markdown(&rules);
+    let generated = talon::web::catalogue::markdown(&rules);
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/WEB-RULES.md");
     let on_disk = fs::read_to_string(&path).unwrap_or_default();
     assert!(
         generated == on_disk,
-        "docs/WEB-RULES.md is stale; regenerate with: cargo run --bin sangsec-scan -- --print-web-catalogue > docs/WEB-RULES.md"
+        "docs/WEB-RULES.md is stale; regenerate with: cargo run --bin talon-scan -- --print-web-catalogue > docs/WEB-RULES.md"
     );
 }

@@ -1,5 +1,5 @@
 //! Diagnostic — verify wirefold JSON parser output vs Python json.loads.
-//! Run: cargo run --release --example _diag_parse -p sangsec
+//! Run: cargo run --release --example _diag_parse -p talon
 
 use wirefold::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
 

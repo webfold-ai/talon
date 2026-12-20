@@ -1,11 +1,11 @@
-// iocs-onion.yar — sangsec rule pack for Tor onion address IOCs.
+// iocs-onion.yar — talon rule pack for Tor onion address IOCs.
 //
 // Naming convention: `onion_v<version>_<shape>`.
 
 rule onion_v3_address
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-medium"
         category = "cti-onion-ioc"
     strings:
@@ -17,7 +17,7 @@ rule onion_v3_address
 rule onion_v2_address_legacy
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-low"
         category = "cti-onion-ioc"
     strings:

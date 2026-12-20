@@ -1,6 +1,6 @@
 # darkweb-controls.tsv
 #
-# Loaded by `sangsec::parse_controls` for `eval_compliance`. One control per row.
+# Loaded by `talon::parse_controls` for `eval_compliance`. One control per row.
 # Format: <id><TAB><name>
 
 DW-IOC-001	Crypto wallet IOC exposed in raw capture (must move to restricted tier; never copy to LLM input)

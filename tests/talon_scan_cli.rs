@@ -1,5 +1,5 @@
-//! Integration tests for the `sangsec-scan` binary — exercises the REAL compiled CLI
-//! (via `env!("CARGO_BIN_EXE_sangsec-scan")`, not a re-implementation of its logic) against
+//! Integration tests for the `talon-scan` binary — exercises the REAL compiled CLI
+//! (via `env!("CARGO_BIN_EXE_talon-scan")`, not a re-implementation of its logic) against
 //! a known-bad sample (real SSH-key + DNS-exfiltration patterns) and a known-clean sample,
 //! asserting on stdout JSON Lines content and the documented exit codes (0 clean / 1
 //! findings / 2 error).
@@ -10,13 +10,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn bin() -> PathBuf {
-    PathBuf::from(env!("CARGO_BIN_EXE_sangsec-scan"))
+    PathBuf::from(env!("CARGO_BIN_EXE_talon-scan"))
 }
 
 fn tempdir(name: &str) -> PathBuf {
     let mut d = std::env::temp_dir();
     d.push(format!(
-        "sangsec-scan-test-{name}-{}-{}",
+        "talon-scan-test-{name}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -48,7 +48,7 @@ fn flags_known_bad_sample_with_exit_1() {
     let out = Command::new(bin())
         .arg(&dir)
         .output()
-        .expect("run sangsec-scan");
+        .expect("run talon-scan");
     assert_eq!(
         out.status.code(),
         Some(1),
@@ -94,7 +94,7 @@ fn clean_sample_scans_with_exit_0_and_no_findings() {
     let out = Command::new(bin())
         .arg(&dir)
         .output()
-        .expect("run sangsec-scan");
+        .expect("run talon-scan");
     assert_eq!(
         out.status.code(),
         Some(0),
@@ -113,9 +113,9 @@ fn clean_sample_scans_with_exit_0_and_no_findings() {
 #[test]
 fn nonexistent_path_exits_2() {
     let out = Command::new(bin())
-        .arg("/nonexistent/path/that/does/not/exist-sangsec-test")
+        .arg("/nonexistent/path/that/does/not/exist-talon-test")
         .output()
-        .expect("run sangsec-scan");
+        .expect("run talon-scan");
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("does not exist"));
 }
@@ -125,14 +125,14 @@ fn help_flag_exits_0_and_prints_usage() {
     let out = Command::new(bin())
         .arg("--help")
         .output()
-        .expect("run sangsec-scan");
+        .expect("run talon-scan");
     assert_eq!(out.status.code(), Some(0));
     assert!(String::from_utf8_lossy(&out.stdout).contains("USAGE:"));
 }
 
 #[test]
 fn missing_path_argument_exits_2() {
-    let out = Command::new(bin()).output().expect("run sangsec-scan");
+    let out = Command::new(bin()).output().expect("run talon-scan");
     // No args at all prints help (exit 0, matches --help); this documents that behavior.
     assert_eq!(out.status.code(), Some(0));
 }
@@ -168,7 +168,7 @@ fn shipped_rule_pack_findings_carry_their_own_declared_severity() {
         .arg("--rules")
         .arg(&pack)
         .output()
-        .expect("run sangsec-scan");
+        .expect("run talon-scan");
     assert_eq!(
         out.status.code(),
         Some(1),
@@ -240,7 +240,7 @@ fn unknown_level_is_reported_as_null_with_a_note() {
         .arg("--rules")
         .arg(&rules)
         .output()
-        .expect("run sangsec-scan");
+        .expect("run talon-scan");
     assert_eq!(
         out.status.code(),
         Some(1),
@@ -299,7 +299,7 @@ fn findings_are_emitted_in_severity_order() {
         .arg("--rules")
         .arg(&rules)
         .output()
-        .expect("run sangsec-scan");
+        .expect("run talon-scan");
     assert_eq!(
         out.status.code(),
         Some(1),

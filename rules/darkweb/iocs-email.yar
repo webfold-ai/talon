@@ -1,9 +1,9 @@
-// iocs-email.yar — sangsec rule pack for email-adjacent IOCs.
+// iocs-email.yar — talon rule pack for email-adjacent IOCs.
 
 rule email_disposable_provider
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-medium"
         category = "cti-email-ioc"
     strings:
@@ -22,7 +22,7 @@ rule email_disposable_provider
 rule email_with_credential_hint
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-high"
         category = "cti-email-ioc"
     strings:
@@ -36,7 +36,7 @@ rule email_with_credential_hint
 rule email_plus_url
 {
     meta:
-        author      = "sangsec"
+        author      = "talon"
         severity = "sev-medium"
         category = "cti-email-ioc"
     strings:
