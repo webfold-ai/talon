@@ -16,13 +16,13 @@
 //! Strings in fixtures may contain `<~>`, which is removed on load. It lets credential-shaped test
 //! tokens live in the repo split in two so secret scanners do not mistake them for real ones.
 
-use talon::web::record::WebRecord;
-use talon::web::report::{render, Format, ReportInput};
-use talon::web::rules::{Finding, RuleSet, Severity};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
+use talon::web::record::WebRecord;
+use talon::web::report::{render, Format, ReportInput};
+use talon::web::rules::{Finding, RuleSet, Severity};
 
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/web")

@@ -3226,8 +3226,8 @@ mod tests {
 
     #[test]
     fn seal_unseal_round_trips_exactly_and_detects_tamper() {
-        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("target-scratch-talon-seal");
+        let dir =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target-scratch-talon-seal");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let resource = dir.join("secret.txt");
@@ -3283,8 +3283,8 @@ mod tests {
 
     #[test]
     fn lint_finds_real_friction_against_a_loaded_ruleset() {
-        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("target-scratch-talon-lint");
+        let dir =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target-scratch-talon-lint");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let target = dir.join("target.txt");

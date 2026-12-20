@@ -1719,9 +1719,7 @@ fn usage() -> ! {
     eprintln!(
         "                                      a namespaced key-value store, narrower than a full"
     );
-    eprintln!(
-        "                                      SQL engine - see talon.rs's module doc)"
-    );
+    eprintln!("                                      SQL engine - see talon.rs's module doc)");
     std::process::exit(64);
 }
 
@@ -2094,13 +2092,13 @@ mod tests {
 
 // ── the CLI dispatch (absorbed from talon) ──
 
+use std::collections::HashMap;
 use talon::{
     detect, drop_rule, edr_pass, eval_compliance, frictionless, kill_cmd, kv_replay, kv_set,
     lean_trim, lift, lint_path, load_byte_law, load_grammar, normalize, observe_binaries,
     open_sec_db, parse_controls, parse_lint_rules, parse_policy, scan_sbom, seal, unseal,
     UnsealResult,
 };
-use std::collections::HashMap;
 
 pub const USAGE: &str = "talon sec - the rule engine's faces from a shell
  DETECT (FOLD)   content rules — YARA · Sigma · Semgrep all lift into one SecRule (friction)

@@ -8,11 +8,11 @@
 //! Run:
 //!   cargo run --release --example clawhub_structural -p talon -- /tmp/clawhub/data/eval_holdout.jsonl
 
-use talon::agentsec::{AgentScanner, ClawHubSkill, ScannerConfig, Verdict};
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::time::Instant;
+use talon::agentsec::{AgentScanner, ClawHubSkill, ScannerConfig, Verdict};
 use wirefold::codec::msgpack;
 use wirefold::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
 

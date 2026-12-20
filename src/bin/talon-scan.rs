@@ -26,16 +26,16 @@
 //! mapping. It stays available for a caller with real structured event logs.
 
 use anyhow::{bail, Context, Result};
+use serde_json::json;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use talon::web::adapters::{InputKind, DEFAULT_MAX_BODY_BYTES, DEFAULT_MAX_INPUT_BYTES};
 use talon::web::cli::WebCliOptions;
 use talon::web::report::Format;
 use talon::web::rules::{RuleSet, Severity as WebSeverity};
 use talon::web::util::Date;
 use talon::{fires, hit, lift, Cond, SecRule, Severity};
-use serde_json::json;
-use std::fs;
-use std::io::Write;
-use std::path::{Path, PathBuf};
 
 const HELP: &str = r#"talon-scan — scan a directory for known-malicious byte/text patterns,
 or (with --web) captured web traffic for passive web-security issues
