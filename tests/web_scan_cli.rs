@@ -852,3 +852,78 @@ fn disclosure_contacts_are_off_unless_named_and_bad_lines_are_warnings() {
     );
     fs::remove_dir_all(&d).ok();
 }
+
+#[test]
+fn a_non_utf8_byte_in_the_contacts_file_costs_its_line_not_the_scan() {
+    let d = tempdir("disclosure-utf8");
+    let har = write(&d, "hosts.har", &three_host_har().to_string());
+    // one good line, one line with a 0xFF byte inside a value, one lone 0xFF at end of file
+    let mut bytes: Vec<u8> = Vec::new();
+    bytes.extend_from_slice(
+        concat!(
+            "{\"domain\":\"mozilla.org\",\"owner\":\"Mozilla\",\"status\":\"complete\",",
+            "\"routes\":[{\"type\":\"email\",\"value\":\"security@mozilla.org\"}]}\n",
+            "{\"domain\":\"github.com\",\"owner\":\"Git"
+        )
+        .as_bytes(),
+    );
+    bytes.push(0xFF);
+    bytes.extend_from_slice(b"Hub\"}\n");
+    bytes.push(0xFF);
+    let file = d.join("lookup.jsonl");
+    fs::write(&file, &bytes).unwrap();
+    let o = run(&[
+        "--web",
+        har.to_str().unwrap(),
+        "--input",
+        "har",
+        "--format",
+        "json",
+        "--disclosure-contacts",
+        file.to_str().unwrap(),
+    ]);
+    assert_ne!(o.status.code(), Some(2), "{}", stderr(&o));
+    let doc: Value = serde_json::from_str(&stdout(&o)).unwrap();
+    let contacts = doc["disclosure_contacts"]
+        .as_array()
+        .expect("disclosure_contacts section");
+    let moz = contacts
+        .iter()
+        .find(|c| c["host"] == "www.mozilla.org")
+        .unwrap();
+    assert_eq!(moz["disclosure"]["owner"], "Mozilla");
+    let gh = contacts
+        .iter()
+        .find(|c| c["host"] == "api.github.com")
+        .unwrap();
+    assert!(gh.get("disclosure").is_none(), "{gh}");
+    assert!(stderr(&o).contains("line 2: not UTF-8"), "{}", stderr(&o));
+    assert!(stderr(&o).contains("line 3: not UTF-8"), "{}", stderr(&o));
+    assert!(stderr(&o).contains("2 bad line(s)"), "{}", stderr(&o));
+    // a UTF-8 BOM on the first line keeps that line
+    let mut bom: Vec<u8> = vec![0xEF, 0xBB, 0xBF];
+    bom.extend_from_slice(LOOKUP_JSONL.as_bytes());
+    let file = d.join("bom.jsonl");
+    fs::write(&file, &bom).unwrap();
+    let o = run(&[
+        "--web",
+        har.to_str().unwrap(),
+        "--input",
+        "har",
+        "--format",
+        "json",
+        "--disclosure-contacts",
+        file.to_str().unwrap(),
+    ]);
+    assert_ne!(o.status.code(), Some(2), "{}", stderr(&o));
+    let doc: Value = serde_json::from_str(&stdout(&o)).unwrap();
+    let moz = doc["disclosure_contacts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["host"] == "www.mozilla.org")
+        .unwrap();
+    assert_eq!(moz["disclosure"]["owner"], "Mozilla");
+    assert!(stderr(&o).contains("0 bad line(s)"), "{}", stderr(&o));
+    fs::remove_dir_all(&d).ok();
+}

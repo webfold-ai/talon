@@ -176,7 +176,8 @@ and joins each scanned host to the line with the longest domain covering it (`ww
 takes the `mozilla.org` line). The result is a `disclosure_contacts` section in `--format json`:
 per host, the owner, status and routes, or nothing when no line covers it, which means "no
 lookup on record", not "no program". talon reads the file and runs no lookup itself. Bad lines
-are warnings on stderr; an unreadable file is exit 2.
+are warnings on stderr; an unreadable file is exit 2. A line that is not UTF-8 is a bad line
+(`line N: not UTF-8`), never a failed read, and a UTF-8 BOM at the start of the file is ignored.
 
 ### Rule pack
 
