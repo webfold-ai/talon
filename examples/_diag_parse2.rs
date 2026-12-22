@@ -1,16 +1,6 @@
 //! Diagnostic — check bundle content parsing too
 use wirefold::codec::syntax::{parse_surface, Atom, Surface, SyntaxTerm};
 
-fn str_field_val(fields: &[(String, SyntaxTerm)], key: &str) -> Option<String> {
-    fields.iter().find(|(k, _)| k == key).and_then(|(_, v)| {
-        if let SyntaxTerm::B(Atom::Str(s)) = v {
-            Some(s.clone())
-        } else {
-            None
-        }
-    })
-}
-
 fn main() {
     let text = std::fs::read_to_string("/tmp/clawhub/data/test.jsonl").unwrap();
     let mut found = 0;
@@ -62,7 +52,7 @@ fn main() {
                         non_ascii,
                         backslash
                     );
-                    if content.len() > 0 {
+                    if !content.is_empty() {
                         let preview: String = content.chars().take(120).collect();
                         println!("  preview: {}...", preview);
                     }

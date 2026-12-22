@@ -50,9 +50,6 @@ const FUSION_ORDERS: [usize; 6] = [3, 4, 5, 6, 7, 8];
 /// Minimum bits/byte delta above the background model to flag OOD (zero-day suspect).
 const OOD_BPB_THRESHOLD: f64 = 1.5;
 
-/// Number of model-level consensus scans before declaring a threat persistent.
-const PERSISTENCE_THRESHOLD: usize = 3;
-
 // ── File types within a ClawHub skill bundle ───────────────────────────────
 
 /// Recognized skill file types for separate byte-model treatment.
@@ -153,37 +150,9 @@ struct FileTypeEnsemble {
     class_models: Vec<ClassModel>,
     /// Background (throne) model — trained on benign general prose/code.
     background: modelfold::countlm::Reader,
-    /// The order this ensemble uses.
-    order: usize,
 }
 
 impl FileTypeEnsemble {
-    /// Classify a byte slice: returns `(best_class, bits_per_byte)` for the best-fitting
-    /// class, or `None` if no class models are loaded.
-    fn classify(&self, bytes: &[u8]) -> Option<(&str, f64)> {
-        let bg_bpb = self.background.bits_per_byte(bytes);
-        self.class_models
-            .iter()
-            .map(|cm| {
-                let bpb = cm.reader.bits_per_byte(bytes);
-                (cm.label.as_str(), bpb, bpb - bg_bpb)
-            })
-            .min_by(|a, b| a.2.total_cmp(&b.2))
-            .map(|(label, bpb, _delta)| (label, bpb))
-    }
-
-    /// Bits/byte delta from background for each class.
-    fn deltas(&self, bytes: &[u8]) -> Vec<(&str, f64, f64)> {
-        let bg_bpb = self.background.bits_per_byte(bytes);
-        self.class_models
-            .iter()
-            .map(|cm| {
-                let bpb = cm.reader.bits_per_byte(bytes);
-                (cm.label.as_str(), bpb, bpb - bg_bpb)
-            })
-            .collect()
-    }
-
     /// Total bpb delta range: `max_delta - min_delta`. A narrow range across classes
     /// suggests OOD (all models equally poor).
     fn delta_range(&self, bytes: &[u8]) -> f64 {
@@ -387,7 +356,6 @@ impl AgentScanner {
                 let ensemble = FileTypeEnsemble {
                     class_models,
                     background: bg_lm.reader(),
-                    order,
                 };
 
                 self.ensembles.insert((fk, order), ensemble);
@@ -663,10 +631,8 @@ pub fn parse_clawhub_jsonl(line: &str) -> Result<ClawHubSkill, String> {
                         let path = str_field(item_fields, "path")?;
                         let bytes = if let Some(b64) = str_field(item_fields, "bytes_b64") {
                             base64_decode(&b64).unwrap_or_default()
-                        } else if let Some(raw) = str_field(item_fields, "bytes") {
-                            raw.into_bytes()
                         } else {
-                            return None;
+                            str_field(item_fields, "bytes")?.into_bytes()
                         };
                         Some((path, bytes))
                     } else {
@@ -722,10 +688,7 @@ fn base64_decode(s: &str) -> Option<Vec<u8>> {
         let c = if b == b'=' {
             continue;
         } else {
-            match CHARS.iter().position(|&x| x == b) {
-                Some(p) => p as u32,
-                None => return None,
-            }
+            CHARS.iter().position(|&x| x == b)? as u32
         };
         buf = (buf << 6) | c;
         bits += 6;
@@ -904,6 +867,7 @@ mod tests {
         }
     }
 
+    #[allow(dead_code)] // kept as a documented malicious-shell fixture for future classifier tests
     fn malicious_skill_shell(name: &str) -> ClawHubSkill {
         ClawHubSkill {
             name: name.to_string(),
@@ -918,6 +882,7 @@ mod tests {
     }
 
     /// Binary-format skill (base64-encoded payload, different byte structure)
+    #[allow(dead_code)] // kept as a documented b64-payload fixture for future classifier tests
     fn b64_payload_skill(name: &str) -> ClawHubSkill {
         ClawHubSkill {
             name: name.to_string(),
@@ -930,8 +895,6 @@ mod tests {
             scanner_evidence: HashMap::new(),
         }
     }
-
-    use super::*;
 
     /// Build a synthetic benign skill (SKILL.md + innocent helper code).
     fn benign_skill(name: &str) -> ClawHubSkill {

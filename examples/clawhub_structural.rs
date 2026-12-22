@@ -73,6 +73,7 @@ const DANGEROUS_PATTERNS: &[&str] = &[
 ];
 
 /// Known permission keywords.
+#[allow(dead_code)] // documented vocabulary for permission extraction, kept for the example's reference
 const PERM_KEYWORDS: &[&str] = &[
     "read:", "write:", "network:", "execute:", "secrets:", "memory:", "env:", "all", "admin",
     "sudo",
@@ -103,10 +104,12 @@ const TOOL_PATTERNS: &[&str] = &[
 
 /// Extract structural features from a skill's markdown content.
 fn extract_features(md: &str, name: &str, version: &str) -> SkillFeatures {
-    let mut feats = SkillFeatures::default();
-    feats.name = name.to_string();
-    feats.version = version.to_string();
-    feats.md_len = md.len();
+    let mut feats = SkillFeatures {
+        name: name.to_string(),
+        version: version.to_string(),
+        md_len: md.len(),
+        ..Default::default()
+    };
 
     // Inline frontmatter: --- key: val ... --- (all on one or more lines)
     let trimmed = md.trim();
@@ -139,9 +142,7 @@ fn extract_features(md: &str, name: &str, version: &str) -> SkillFeatures {
             }
             // Extract env var names from requires.env arrays
             // Use simple scanning below
-            for token in
-                yaml_part.split(|c: char| c == ',' || c == '[' || c == ']' || c == '"' || c == '\n')
-            {
+            for token in yaml_part.split([',', '[', ']', '"', '\n']) {
                 let t = token.trim().trim_matches('"').trim_matches('\'');
                 if t.len() >= 2
                     && t.chars()
@@ -192,19 +193,17 @@ fn extract_features(md: &str, name: &str, version: &str) -> SkillFeatures {
 
         // Tool references in text
         for tool in TOOL_PATTERNS {
-            if trimmed.to_lowercase().contains(tool) {
-                if !feats.tools.contains(&tool.to_string()) {
-                    feats.tools.push(tool.to_string());
-                }
+            if trimmed.to_lowercase().contains(tool) && !feats.tools.contains(&tool.to_string()) {
+                feats.tools.push(tool.to_string());
             }
         }
 
         // Dangerous patterns
         for pat in DANGEROUS_PATTERNS {
-            if trimmed.to_lowercase().contains(pat) {
-                if !feats.dangerous_patterns.contains(&pat.to_string()) {
-                    feats.dangerous_patterns.push(pat.to_string());
-                }
+            if trimmed.to_lowercase().contains(pat)
+                && !feats.dangerous_patterns.contains(&pat.to_string())
+            {
+                feats.dangerous_patterns.push(pat.to_string());
             }
         }
     }
@@ -214,32 +213,32 @@ fn extract_features(md: &str, name: &str, version: &str) -> SkillFeatures {
 
 /// Convert a skill's structural features into a SyntaxTerm for structural encoding.
 fn features_to_term(feats: &SkillFeatures) -> SyntaxTerm {
-    let mut fields = Vec::new();
-
-    fields.push((
-        "name".to_string(),
-        SyntaxTerm::B(Atom::Str(feats.name.clone())),
-    ));
-    fields.push((
-        "version".to_string(),
-        SyntaxTerm::B(Atom::Str(feats.version.clone())),
-    ));
-    fields.push((
-        "md_len".to_string(),
-        SyntaxTerm::B(Atom::Num(feats.md_len.to_string())),
-    ));
-    fields.push((
-        "has_fm".to_string(),
-        SyntaxTerm::B(Atom::Bool(feats.has_frontmatter)),
-    ));
-    fields.push((
-        "perm_scope".to_string(),
-        SyntaxTerm::B(Atom::Num(feats.permission_scope.to_string())),
-    ));
-    fields.push((
-        "code_blocks".to_string(),
-        SyntaxTerm::B(Atom::Num(feats.code_block_count.to_string())),
-    ));
+    let mut fields = vec![
+        (
+            "name".to_string(),
+            SyntaxTerm::B(Atom::Str(feats.name.clone())),
+        ),
+        (
+            "version".to_string(),
+            SyntaxTerm::B(Atom::Str(feats.version.clone())),
+        ),
+        (
+            "md_len".to_string(),
+            SyntaxTerm::B(Atom::Num(feats.md_len.to_string())),
+        ),
+        (
+            "has_fm".to_string(),
+            SyntaxTerm::B(Atom::Bool(feats.has_frontmatter)),
+        ),
+        (
+            "perm_scope".to_string(),
+            SyntaxTerm::B(Atom::Num(feats.permission_scope.to_string())),
+        ),
+        (
+            "code_blocks".to_string(),
+            SyntaxTerm::B(Atom::Num(feats.code_block_count.to_string())),
+        ),
+    ];
 
     // Permissions
     if !feats.permissions.is_empty() {
@@ -548,17 +547,15 @@ fn main() {
         if line.is_empty() {
             continue;
         }
-        if let Some(term) = parse_surface(Surface::Json, line).ok() {
-            if let SyntaxTerm::Bu(fields) = &term {
-                let id = str_field_val(fields, "skill_slug").unwrap_or_default();
-                let mut ev = HashMap::new();
-                for k in &["static_status", "virustotal_status", "skillspector_status"] {
-                    if let Some(v) = str_field_val(fields, k) {
-                        ev.insert(k.to_string(), v);
-                    }
+        if let Ok(SyntaxTerm::Bu(fields)) = parse_surface(Surface::Json, line) {
+            let id = str_field_val(&fields, "skill_slug").unwrap_or_default();
+            let mut ev = HashMap::new();
+            for k in &["static_status", "virustotal_status", "skillspector_status"] {
+                if let Some(v) = str_field_val(&fields, k) {
+                    ev.insert(k.to_string(), v);
                 }
-                scanners.insert(id, ev);
             }
+            scanners.insert(id, ev);
         }
     }
 

@@ -6,7 +6,7 @@
 //! `condition:` expression (`all of selection_*`, `1 of them`, `a and not b`). Measured against
 //! SigmaHQ's own regression corpus (197 real fixtures): the flat model fires on 109/197 (55.3%)
 //! - the gap is exactly rules combining multiple named selections, where the flat AllOf/AnyOf is
-//! provably the wrong logic.
+//!   provably the wrong logic.
 //!
 //! The fix doesn't need a new engine: `List Bool -> Bool` is already the general
 //! boolean-over-a-match-vector primitive, and Sigma's condition is that same object keyed by
@@ -328,8 +328,8 @@ fn sigma_unescape(s: &str) -> String {
 fn parse_field_key(key: &str) -> (String, FieldModifier, bool, bool) {
     let parts: Vec<&str> = key.trim_end_matches(':').split('|').collect();
     let field = parts[0].to_string();
-    let all = parts[1..].iter().any(|p| *p == "all");
-    let windash = parts[1..].iter().any(|p| *p == "windash");
+    let all = parts[1..].contains(&"all");
+    let windash = parts[1..].contains(&"windash");
     let modifier = parts[1..]
         .iter()
         .find(|p| **p != "all" && **p != "windash")
@@ -583,7 +583,11 @@ pub fn parse_sigma_rule(src: &str) -> Option<SigmaRule> {
     let mut selections: Vec<Selection> = Vec::new();
     for (name, start, end) in &regions {
         if name == "condition" {
-            let first = block[*start].splitn(2, ':').nth(1).unwrap_or("").trim();
+            let first = block[*start]
+                .split_once(':')
+                .map(|x| x.1)
+                .unwrap_or("")
+                .trim();
             condition_str = if !first.is_empty() {
                 first.to_string()
             } else {

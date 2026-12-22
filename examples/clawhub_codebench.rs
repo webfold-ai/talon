@@ -101,7 +101,7 @@ fn load_all(path: &Path) -> (Vec<ClawHubSkill>, Vec<(String, String)>) {
     });
 
     let mut skills = Vec::new();
-    let mut scanner_ev: Vec<(String, String)> = Vec::new();
+    let scanner_ev: Vec<(String, String)> = Vec::new();
     for line in text.lines() {
         let line = line.trim();
         if line.is_empty() {
@@ -109,8 +109,6 @@ fn load_all(path: &Path) -> (Vec<ClawHubSkill>, Vec<(String, String)>) {
         }
         match parse_skill(line) {
             Some(s) => {
-                // Track scanner evidence by slug
-                let slug = s.name.clone();
                 // We need the raw scanner statuses for comparison later
                 // Store them alongside
                 skills.push(s);
@@ -254,17 +252,15 @@ fn main() {
         if line.is_empty() {
             continue;
         }
-        if let Some(term) = parse_surface(Surface::Json, line).ok() {
-            if let SyntaxTerm::Bu(fields) = &term {
-                let id = str_field_val(fields, "skill_slug").unwrap_or_default();
-                let mut ev = HashMap::new();
-                for k in &["static_status", "virustotal_status", "skillspector_status"] {
-                    if let Some(v) = str_field_val(fields, k) {
-                        ev.insert(k.to_string(), v);
-                    }
+        if let Ok(SyntaxTerm::Bu(fields)) = parse_surface(Surface::Json, line) {
+            let id = str_field_val(&fields, "skill_slug").unwrap_or_default();
+            let mut ev = HashMap::new();
+            for k in &["static_status", "virustotal_status", "skillspector_status"] {
+                if let Some(v) = str_field_val(&fields, k) {
+                    ev.insert(k.to_string(), v);
                 }
-                scanner_map.insert(id, ev);
             }
+            scanner_map.insert(id, ev);
         }
     }
 
