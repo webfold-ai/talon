@@ -211,6 +211,25 @@ impl SecRule {
 ///   - `/…/` delimiters: the body is a regex, not a literal.
 /// A malformed regex never panics or matches everything — it simply never fires (same fail-closed
 /// direction as an empty pattern).
+///
+/// Lowercase a regex body for case-insensitive matching, leaving escape sequences alone
+/// (`\S` must stay `\S`: lowercasing it would turn "non-space" into "space").
+fn lower_regex(body: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut chars = body.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            out.push(c);
+            if let Some(next) = chars.next() {
+                out.push(next);
+            }
+        } else {
+            out.extend(c.to_lowercase());
+        }
+    }
+    out
+}
+
 pub fn hit(target: &str, pat: &str) -> bool {
     if pat.is_empty() {
         return false;
@@ -221,7 +240,10 @@ pub fn hit(target: &str, pat: &str) -> bool {
     };
     if let Some(body) = pat.strip_prefix('/').and_then(|s| s.strip_suffix('/')) {
         let (body, target) = if insensitive {
-            (lean_to_lower(body), lean_to_lower(target))
+            // The TARGET is lowercased, but the pattern's escape sequences are kept as
+            // written: `\S` means "not whitespace", and lowercasing it to `\s` would flip it
+            // into its opposite (same for `\D`, `\W` and `\B`).
+            (lower_regex(body), lean_to_lower(target))
         } else {
             (body.to_string(), target.to_string())
         };
@@ -2432,6 +2454,20 @@ mod tests {
 
         let ci_pat = format!("(?i){pat}");
         assert!(hit("API_KEY=abcdefghijklmnopqrstuvwx", &ci_pat));
+    }
+
+    /// REGRESSION: `(?i)` lowercased the whole regex body, so `\S` became `\s` (and `\D`
+    /// `\d`, `\W` `\w`) and a rule like `password\s*[:=]\s*\S+` required whitespace where
+    /// it meant "a value". The target is still folded; the escapes are not.
+    #[test]
+    fn hit_keeps_regex_escape_classes_under_nocase() {
+        let pat = r"(?i)/password\s*[:=]\s*\S+/";
+        assert!(hit("victim@example.com:password=FAKE_dGVzdA==", pat));
+        assert!(hit("PASSWORD : hunter2", pat));
+        assert!(!hit("the password policy needs a digit", pat));
+        // Upper-case shorthands keep their meaning; lower-case ones are unaffected.
+        assert!(hit("id=abc", r"(?i)/id=\w+/"));
+        assert!(!hit("id=   ", r"(?i)/id=\S+/"));
     }
 
     #[test]

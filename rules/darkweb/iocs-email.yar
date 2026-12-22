@@ -26,9 +26,18 @@ rule email_with_credential_hint
         severity = "sev-high"
         category = "cti-email-ioc"
     strings:
-        $a = /pass(word)?\s*[:=]\s*\S+/ ascii nocase
-        $b = /(login|user(name)?)\s*[:=]\s*\S+/ ascii nocase
-        $c = /\b(pwd|passwd|pw)\s*[:=]\s*\S+/ ascii nocase
+        // Split spellings rather than `(password|pass)`: the engine (apeiron tregex at the
+        // pinned tag) rejects a quantified group, so the old `(password|pass)\s*` never
+        // compiled and the rule could not fire. AnyOf over the expanded spellings has exactly
+        // the same match set.
+        $a = /password\s*[:=]\s*\S+/ ascii nocase
+        $b = /pass\s*[:=]\s*\S+/ ascii nocase
+        $c = /login\s*[:=]\s*\S+/ ascii nocase
+        $d = /username\s*[:=]\s*\S+/ ascii nocase
+        $e = /user\s*[:=]\s*\S+/ ascii nocase
+        $f = /\bpwd\s*[:=]\s*\S+/ ascii nocase
+        $g = /\bpasswd\s*[:=]\s*\S+/ ascii nocase
+        $h = /\bpw\s*[:=]\s*\S+/ ascii nocase
     condition:
         any of them
 }

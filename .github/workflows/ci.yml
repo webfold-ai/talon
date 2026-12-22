@@ -14,8 +14,10 @@ env:
 
 jobs:
   rust:
-    # The name `Rust checks` is the required status-check context in the default-branch
-    # ruleset (docs/OPENSSF.md). Renaming this job breaks merges.
+    # The name `Rust checks` is kept stable so a future default-branch ruleset can require it
+    # as a status-check context (docs/OPENSSF.md). talon's main has no ruleset and no branch
+    # protection today, so nothing is required yet: renaming the job would only break that
+    # future wiring.
     name: Rust checks
     runs-on: ubuntu-latest
     steps:
@@ -34,11 +36,10 @@ jobs:
       # Runs every #[test] in lib.rs against the built-in fixtures.
       - name: Run lib tests
         run: cargo test --locked --lib --no-fail-fast
-      # Integration tests: web rule-pack fixtures, talon-scan --web end-to-end, source-tree CLI.
-      # The dark-web rule-pack test target is not listed: three of its tests already fail on
-      # main because the tregex engine has no group support (tracked separately).
+      # Integration tests: web rule-pack fixtures, talon-scan --web end-to-end, source-tree CLI,
+      # the dark-web rule pack and the skills scanner.
       - name: Run integration tests
-        run: cargo test --locked --test web_rules --test web_scan_cli --test talon_scan_cli --no-fail-fast
+        run: cargo test --locked --test web_rules --test web_scan_cli --test talon_scan_cli --test darkweb_rule_pack --test skill_scan_cli --no-fail-fast
 
   clippy:
     name: Clippy
@@ -69,8 +70,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Build talon-scan
         run: cargo build --locked --release --bin talon-scan
-      # The pack must load without parse errors and the binary must emit valid JSON Lines.
-      # Rule firings are not asserted here (regex matcher gap, see the rules/darkweb headers).
+      # The pack must load without parse errors, the binary must emit valid JSON Lines, and
+      # at least one rule must actually fire on the fixture (the matcher is exercised, not
+      # just the loader).
       - name: Load rule pack against a synthetic fixture
         run: |
           mkdir -p "$RUNNER_TEMP/dw-smoke"
@@ -79,7 +81,9 @@ jobs:
           ETH: 0xAbCdEf0123456789aBcDeF0123456789aBcDeF01
           FIXTURE
           ./target/release/talon-scan "$RUNNER_TEMP/dw-smoke" --rules rules/darkweb \
-            | jq -c '{rule, patterns}' | head
+            | tee "$RUNNER_TEMP/dw-smoke.jsonl" | jq -c '{rule, patterns}' | head
+          # At least one firing, and specifically the bech32 wallet rule on the BTC line.
+          jq -e 'select(.rule == "crypto_btc_bech32_address")' "$RUNNER_TEMP/dw-smoke.jsonl" > /dev/null
       - name: Validate output shape
         # Every JSONL row must carry rule/patterns/file (SCANNING.md, OUTPUT).
         run: |

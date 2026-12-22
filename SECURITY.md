@@ -10,8 +10,12 @@ talon has not been published to a package registry. Security fixes land on `main
 
 ## Reporting a vulnerability
 
-Contact: `security@webfold.ai`, or use GitHub private vulnerability reporting as described below.
-Do not open a public issue or pull request for a security problem.
+Contact: `security@webfold.ai` or `security@tasmanian.cloud`, or use GitHub private vulnerability
+reporting as described below. Do not open a public issue or pull request for a security problem.
+
+Our Vulnerability Disclosure Policy is published at
+<https://webfold.ai/vulnerability-disclosure-policy>; reports made in good faith under it are
+covered by its safe harbour.
 
 Report privately through GitHub's private vulnerability reporting:
 <https://github.com/webfold-ai/talon/security/advisories/new>

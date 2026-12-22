@@ -28,11 +28,14 @@ states its status. "Not done" means exactly that.
 
 ## Default-branch ruleset
 
-caretaker's `ossf apply` installs a ruleset named `default branch protection (OpenSSF)`. Its
-required status check is `Rust checks`, which matches the CI job name in `ci.yml`. Keep that name.
+caretaker's `ossf apply` would install a ruleset named `default branch protection (OpenSSF)`.
+The status check it is meant to require is `Rust checks`, which matches the CI job name in
+`ci.yml`; the name is kept stable for that.
 
-Status: **not applied.** Applying it changes repository settings and gates every merge, so
-it is a deliberate maintainer action. Before applying, two things must be true:
+Status: **not applied, and nothing is required today.** `main` has no ruleset and no branch
+protection (read 2026-12-23): the job name is a future wiring, not a current merge gate.
+Applying the ruleset changes repository settings and gates every merge, so it is a deliberate
+maintainer action. Before applying, two things must be true:
 
 1. `CODEOWNERS` lists two or more real human owners. It currently has the placeholders
    `@OWNER-1 @OWNER-2` (TODO).

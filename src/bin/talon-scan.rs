@@ -41,11 +41,12 @@ const HELP: &str = r#"talon-scan — scan a directory for known-malicious byte/t
 or (with --web) captured web traffic for passive web-security issues
 
 USAGE:
-    talon-scan <PATH> [OPTIONS]
+    talon-scan <PATH>... [OPTIONS]
     talon-scan --web <INPUT>... [OPTIONS]
 
 ARGS:
-    <PATH>              File or directory to scan
+    <PATH>              File or directory to scan; more than one is allowed in tree mode
+                          (a pull request's changed files, for example)
 
 OPTIONS:
     --rules <DIR>        Load additional rules from DIR (*.yar/*.yara -> YARA dialect,
@@ -54,6 +55,15 @@ OPTIONS:
     --no-builtin          Skip the built-in baseline ruleset (use only --rules)
     --max-bytes <N>       Skip files larger than N bytes (default 8388608 = 8 MiB)
     -h, --help            Print this help and exit
+
+TREE REPORTING (the same flag names web mode uses):
+    --format <FMT>        jsonl (default) | json | sarif
+    --output <FILE>       Write the report to FILE instead of stdout
+    --baseline <FILE>     JSON suppression file; every entry needs rule, expires and reason
+                          (an optional `file` glob narrows it)
+    --fail-on <SEV>       Lowest severity that fails the run: info|low|medium|high|critical|none
+                          (default: any finding fails)
+    --today <YYYY-MM-DD>  Override today's date for baseline expiry (reproducible CI)
 
 WEB MODE (passive; never sends traffic or exploit payloads):
     --web                 Scan captured traffic instead of a source tree. Each <INPUT> is a
@@ -228,6 +238,28 @@ impl Default for WebFlags {
     }
 }
 
+/// Tree-mode options shared with web mode's flag names (`--format`, `--output`, `--baseline`,
+/// `--fail-on`, `--today`). `None` means "the flag was not given", so the tree mode's historic
+/// defaults (JSON Lines on stdout, every finding gates) are untouched when they are absent.
+#[derive(Default)]
+struct TreeFlags {
+    format: Option<Format>,
+    output: Option<PathBuf>,
+    baseline: Option<PathBuf>,
+    gate: Option<TreeGate>,
+    today: Option<Date>,
+}
+
+/// The tree-mode gate. `None` on `TreeFlags::gate` is the historic behaviour (any finding exits
+/// 1); `Never` is `--fail-on none`; `AtLeast` is a severity floor. A finding whose rule declared
+/// no severity always gates under `AtLeast` (it did not say it was harmless) and never under
+/// `Never`.
+#[derive(Clone, Copy, Debug)]
+enum TreeGate {
+    AtLeast(Severity),
+    Never,
+}
+
 #[derive(Default)]
 struct Opts {
     paths: Vec<PathBuf>,
@@ -235,6 +267,7 @@ struct Opts {
     use_builtin: bool,
     max_bytes: u64,
     web: WebFlags,
+    tree: TreeFlags,
 }
 
 fn parse_args() -> Result<Option<Opts>> {
@@ -285,17 +318,23 @@ fn parse_args() -> Result<Option<Opts>> {
             }
             "--format" => {
                 let f = value!("--format", "jsonl, json, sarif or junit");
-                opts.web.format = Format::parse(f).with_context(|| {
+                let parsed = Format::parse(f).with_context(|| {
                     format!("--format must be jsonl, json, sarif or junit, got {f}")
                 })?;
+                opts.web.format = parsed;
+                opts.tree.format = Some(parsed);
                 opts.web.used_without_web = true;
             }
             "--output" => {
-                opts.web.output = Some(PathBuf::from(value!("--output", "a FILE argument")));
+                let p = PathBuf::from(value!("--output", "a FILE argument"));
+                opts.web.output = Some(p.clone());
+                opts.tree.output = Some(p);
                 opts.web.used_without_web = true;
             }
             "--baseline" => {
-                opts.web.baseline = Some(PathBuf::from(value!("--baseline", "a FILE argument")));
+                let p = PathBuf::from(value!("--baseline", "a FILE argument"));
+                opts.web.baseline = Some(p.clone());
+                opts.tree.baseline = Some(p);
                 opts.web.used_without_web = true;
             }
             "--fail-on" => {
@@ -307,14 +346,25 @@ fn parse_args() -> Result<Option<Opts>> {
                         format!("--fail-on must be info|low|medium|high|critical|none, got {v}")
                     })?)
                 };
+                opts.tree.gate = Some(match v.as_str() {
+                    "none" => TreeGate::Never,
+                    "info" | "informational" => TreeGate::AtLeast(Severity::Informational),
+                    "low" => TreeGate::AtLeast(Severity::Low),
+                    "medium" => TreeGate::AtLeast(Severity::Medium),
+                    "high" => TreeGate::AtLeast(Severity::High),
+                    "critical" => TreeGate::AtLeast(Severity::Critical),
+                    other => {
+                        bail!("--fail-on must be info|low|medium|high|critical|none, got {other}")
+                    }
+                });
                 opts.web.used_without_web = true;
             }
             "--today" => {
                 let d = value!("--today", "a YYYY-MM-DD date");
-                opts.web.today = Some(
-                    Date::parse(d)
-                        .with_context(|| format!("--today must be YYYY-MM-DD, got {d}"))?,
-                );
+                let parsed = Date::parse(d)
+                    .with_context(|| format!("--today must be YYYY-MM-DD, got {d}"))?;
+                opts.web.today = Some(parsed);
+                opts.tree.today = Some(parsed);
                 opts.web.used_without_web = true;
             }
             "--max-body-bytes" => {
@@ -348,14 +398,18 @@ fn parse_args() -> Result<Option<Opts>> {
     if opts.web.list_rules || opts.web.print_catalogue {
         return Ok(Some(opts));
     }
-    if opts.web.used_without_web && !opts.web.enabled {
-        bail!("--input, --base-url, --format, --output, --baseline, --fail-on, --today, --max-*-bytes and --disclosure-contacts (web) options require --web");
+    if opts.web.used_without_web
+        && !opts.web.enabled
+        && (opts.web.input.is_some()
+            || opts.web.base_url.is_some()
+            || opts.web.max_body_bytes != DEFAULT_MAX_BODY_BYTES
+            || opts.web.max_input_bytes != DEFAULT_MAX_INPUT_BYTES
+            || opts.web.disclosure_contacts.is_some())
+    {
+        bail!("--input, --base-url, --max-*-bytes and --disclosure-contacts are web-only options and require --web");
     }
     if opts.paths.is_empty() {
         bail!("missing required <PATH> argument");
-    }
-    if !opts.web.enabled && opts.paths.len() > 1 {
-        bail!("unrecognized argument: {}", opts.paths[1].display());
     }
     Ok(Some(opts))
 }
@@ -446,11 +500,6 @@ impl Finding<'_> {
     }
 }
 
-/// Sort key for a finding, free-function form so the scan loop can rank before rendering.
-fn finding_rank(f: &Finding<'_>) -> i32 {
-    f.rank()
-}
-
 fn findings_for_content<'a>(rules: &'a [SecRule], content: &str) -> Vec<Finding<'a>> {
     let mut out = Vec::new();
     for r in rules {
@@ -516,9 +565,9 @@ fn run() -> Result<i32> {
         return run_web(&opts);
     }
 
-    let target = &opts.paths[0];
-    if !target.exists() {
-        bail!("path does not exist: {}", target.display());
+    let format = opts.tree.format.unwrap_or(Format::Jsonl);
+    if matches!(format, Format::Junit) {
+        bail!("--format junit is web-mode only (tree mode: jsonl, json or sarif)");
     }
 
     let mut rules = if opts.use_builtin {
@@ -534,18 +583,19 @@ fn run() -> Result<i32> {
     }
 
     let mut files = Vec::new();
-    walk_files(target, &mut files)?;
+    for p in &opts.paths {
+        if !p.exists() {
+            bail!("path does not exist: {}", p.display());
+        }
+        walk_files(p, &mut files)?;
+    }
     files.sort();
-
-    let stdout = std::io::stdout();
-    let mut out = stdout.lock();
+    files.dedup();
 
     let mut files_scanned = 0usize;
     let mut files_skipped = 0usize;
-    let mut total_findings = 0usize;
     let mut unmapped_labels: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-    // (sort rank, rendered JSON line) for every finding, sorted before printing.
-    let mut lines: Vec<(i32, String)> = Vec::new();
+    let mut findings: Vec<OwnedFinding> = Vec::new();
 
     for f in &files {
         let meta = match fs::metadata(f) {
@@ -573,38 +623,58 @@ fn run() -> Result<i32> {
         files_scanned += 1;
 
         for finding in findings_for_content(&rules, &content) {
-            total_findings += 1;
-            // An unknown severity LABEL is reported, never rounded to a guess: the finding
-            // carries `severity: null` plus a note naming the label this build can't map.
-            let mut line = json!({
-                "file": f.display().to_string(),
-                "rule": finding.rule,
-                "severity": finding.severity.map(Severity::as_str),
-                "patterns": finding.patterns,
-                "offset": finding.offset,
-            });
-            if let (Some(obj), Some(raw)) = (line.as_object_mut(), finding.severity_unmapped) {
-                obj.insert(
-                    "severity_note".to_string(),
-                    json!(format!(
-                        "rule declares severity {raw:?}, which is not in this build's \
-                         vocabulary (informational|low|medium|high|critical, \
-                         warning=medium, error=high); not guessed"
-                    )),
-                );
+            if let Some(raw) = finding.severity_unmapped {
                 unmapped_labels.insert(raw.to_string());
             }
-            // Collected then sorted, not streamed: severity order is only meaningful ACROSS
-            // files (a critical finding in file Z must outrank a medium one in file A), and a
-            // per-file sort would let that silently break as soon as two files are scanned.
-            lines.push((finding_rank(&finding), line.to_string()));
+            let (line, column) = line_col(&content, finding.offset);
+            findings.push(OwnedFinding {
+                file: f.display().to_string(),
+                rule: finding.rule.to_string(),
+                severity: finding.severity,
+                severity_unmapped: finding.severity_unmapped.map(str::to_string),
+                patterns: finding.patterns.iter().map(|p| p.to_string()).collect(),
+                offset: finding.offset,
+                line,
+                column,
+            });
         }
     }
+    // Worst-first, ties in scan order (stable) — the first entry is the worst thing found.
+    // Collected then sorted, not streamed: severity order is only meaningful ACROSS files.
+    findings.sort_by_key(OwnedFinding::rank);
 
-    // Worst-first, ties in scan order (stable) — the top line is the worst thing found.
-    lines.sort_by_key(|(rank, _)| *rank);
-    for (_, line) in &lines {
-        writeln!(out, "{line}").context("writing finding to stdout")?;
+    let today = opts.tree.today.unwrap_or_else(Date::today_utc);
+    let suppressions = match &opts.tree.baseline {
+        Some(p) => parse_tree_baseline(p)?,
+        None => Vec::new(),
+    };
+    let (active, suppressed, warnings) = apply_tree_baseline(findings, &suppressions, today);
+    for w in &warnings {
+        eprintln!("talon-scan: warning: {w}");
+    }
+
+    let gating = active
+        .iter()
+        .filter(|f| tree_gates(f, opts.tree.gate))
+        .count();
+    let report = match format {
+        Format::Jsonl => render_tree_jsonl(&active, &suppressed),
+        Format::Json => render_tree_json(
+            &active,
+            &suppressed,
+            files_scanned,
+            files_skipped,
+            gating,
+            rules.len(),
+        ),
+        Format::Sarif => render_tree_sarif(&active),
+        Format::Junit => unreachable!("rejected above"),
+    };
+    match &opts.tree.output {
+        Some(p) => {
+            fs::write(p, &report).with_context(|| format!("writing report to {}", p.display()))?
+        }
+        None => print!("{report}"),
     }
 
     if !unmapped_labels.is_empty() {
@@ -621,12 +691,362 @@ fn run() -> Result<i32> {
         );
     }
 
+    let total = active.len() + suppressed.len();
     eprintln!(
-        "talon-scan: {files_scanned} file(s) scanned, {files_skipped} skipped, {total_findings} finding(s), {} rule(s) loaded",
+        "talon-scan: {files_scanned} file(s) scanned, {files_skipped} skipped, {total} finding(s), {} rule(s) loaded",
         rules.len()
     );
+    if !suppressed.is_empty() || opts.tree.gate.is_some() {
+        eprintln!(
+            "talon-scan: {} suppressed by baseline, {gating} gating",
+            suppressed.len()
+        );
+    }
 
-    Ok(if total_findings > 0 { 1 } else { 0 })
+    Ok(if gating > 0 { 1 } else { 0 })
+}
+
+/// The line and column (1-based) of a byte offset in `content`.
+fn line_col(content: &str, offset: usize) -> (usize, usize) {
+    let upto = &content[..offset.min(content.len())];
+    let line = 1 + upto.matches('\n').count();
+    let column = upto
+        .rsplit('\n')
+        .next()
+        .map_or(1, |tail| tail.chars().count() + 1);
+    (line, column)
+}
+
+/// One finding with everything the report writers need, owned.
+#[derive(Debug, Clone)]
+struct OwnedFinding {
+    file: String,
+    rule: String,
+    severity: Option<Severity>,
+    severity_unmapped: Option<String>,
+    patterns: Vec<String>,
+    offset: usize,
+    line: usize,
+    column: usize,
+}
+
+impl OwnedFinding {
+    /// Sort key: the declared severity, with an UNDECLARED/unknown rule sorting LAST (below
+    /// even `informational`) so `null` never masquerades as "informational".
+    fn rank(&self) -> i32 {
+        match self.severity {
+            Some(s) => -(s as i32),
+            None => i32::MAX,
+        }
+    }
+
+    fn to_json(&self) -> serde_json::Value {
+        let mut v = json!({
+            "file": self.file,
+            "rule": self.rule,
+            "severity": self.severity.map(Severity::as_str),
+            "patterns": self.patterns,
+            "offset": self.offset,
+        });
+        if let (Some(obj), Some(raw)) = (v.as_object_mut(), &self.severity_unmapped) {
+            obj.insert(
+                "severity_note".to_string(),
+                json!(format!(
+                    "rule declares severity {raw:?}, which is not in this build's \
+                     vocabulary (informational|low|medium|high|critical, \
+                     warning=medium, error=high); not guessed"
+                )),
+            );
+        }
+        v
+    }
+
+    fn sarif_level(&self) -> &'static str {
+        match self.severity {
+            Some(Severity::Critical | Severity::High) => "error",
+            Some(Severity::Medium) => "warning",
+            Some(Severity::Low | Severity::Informational) => "note",
+            None => "warning",
+        }
+    }
+}
+
+/// One tree-mode baseline entry: a rule id, an optional file glob, an expiry date and a reason.
+#[derive(Debug, Clone)]
+struct TreeSuppression {
+    rule: String,
+    file: Option<String>,
+    expires: Date,
+    reason: String,
+}
+
+impl TreeSuppression {
+    fn matches(&self, f: &OwnedFinding) -> bool {
+        f.rule == self.rule
+            && self
+                .file
+                .as_deref()
+                .is_none_or(|g| talon::web::util::glob_match(g, &f.file))
+    }
+
+    fn describe(&self) -> String {
+        format!(
+            "{}{} (expires {})",
+            self.rule,
+            self.file
+                .as_deref()
+                .map_or(String::new(), |p| format!(" @ {p}")),
+            self.expires
+        )
+    }
+}
+
+/// Parse a tree-mode baseline: `{"version":1,"suppressions":[{rule, file?, expires, reason}]}`.
+/// Every entry needs `rule`, `expires` and a non-empty `reason`; unknown keys are rejected so a
+/// typo cannot silently create a permanent suppression (the same policy web mode uses).
+fn parse_tree_baseline(path: &Path) -> Result<Vec<TreeSuppression>> {
+    let src =
+        fs::read_to_string(path).with_context(|| format!("reading baseline {}", path.display()))?;
+    let doc: serde_json::Value =
+        serde_json::from_str(&src).context("baseline is not valid JSON")?;
+    if let Some(v) = doc.get("version") {
+        if v.as_u64() != Some(1) {
+            bail!("baseline: unsupported version {v} (expected 1)");
+        }
+    }
+    let arr = doc
+        .get("suppressions")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| anyhow::anyhow!("baseline: missing `suppressions` array"))?;
+    let allowed = ["rule", "file", "expires", "reason"];
+    let mut out = Vec::new();
+    for (i, e) in arr.iter().enumerate() {
+        let obj = e
+            .as_object()
+            .ok_or_else(|| anyhow::anyhow!("baseline: suppression #{i} is not an object"))?;
+        for k in obj.keys() {
+            if !allowed.contains(&k.as_str()) {
+                bail!("baseline: suppression #{i} has unknown key `{k}`");
+            }
+        }
+        let get = |k: &str| obj.get(k).and_then(serde_json::Value::as_str);
+        let rule = get("rule")
+            .filter(|r| !r.trim().is_empty() && *r != "*")
+            .ok_or_else(|| {
+                anyhow::anyhow!("baseline: suppression #{i} needs a specific `rule` id")
+            })?;
+        let expires_s = get("expires").ok_or_else(|| {
+            anyhow::anyhow!("baseline: suppression #{i} ({rule}) has no `expires` date")
+        })?;
+        let expires = Date::parse(expires_s).ok_or_else(|| {
+            anyhow::anyhow!(
+                "baseline: suppression #{i} ({rule}): `expires` must be YYYY-MM-DD, got {expires_s:?}"
+            )
+        })?;
+        let reason = get("reason")
+            .filter(|r| !r.trim().is_empty())
+            .ok_or_else(|| {
+                anyhow::anyhow!("baseline: suppression #{i} ({rule}) needs a non-empty `reason`")
+            })?;
+        out.push(TreeSuppression {
+            rule: rule.to_string(),
+            file: get("file").map(str::to_string),
+            expires,
+            reason: reason.to_string(),
+        });
+    }
+    Ok(out)
+}
+
+/// Split findings into active and suppressed as of `today`, with the same expiry policy web
+/// mode uses: an expired entry stops suppressing (the finding is active again) and a stale entry
+/// is reported.
+fn apply_tree_baseline(
+    findings: Vec<OwnedFinding>,
+    suppressions: &[TreeSuppression],
+    today: Date,
+) -> (
+    Vec<OwnedFinding>,
+    Vec<(OwnedFinding, TreeSuppression)>,
+    Vec<String>,
+) {
+    let mut active = Vec::new();
+    let mut suppressed = Vec::new();
+    let mut used = vec![false; suppressions.len()];
+    let mut expired_hits = vec![0usize; suppressions.len()];
+    for f in findings {
+        let mut matched = None;
+        for (i, s) in suppressions.iter().enumerate() {
+            if !s.matches(&f) {
+                continue;
+            }
+            if today > s.expires {
+                expired_hits[i] += 1;
+                continue;
+            }
+            matched = Some(i);
+            break;
+        }
+        match matched {
+            Some(i) => {
+                used[i] = true;
+                suppressed.push((f, suppressions[i].clone()));
+            }
+            None => active.push(f),
+        }
+    }
+    let mut warnings = Vec::new();
+    for (i, s) in suppressions.iter().enumerate() {
+        if expired_hits[i] > 0 {
+            warnings.push(format!(
+                "baseline entry {} expired on {}; {} finding(s) are active again",
+                s.describe(),
+                s.expires,
+                expired_hits[i]
+            ));
+        } else if !used[i] && today <= s.expires {
+            warnings.push(format!(
+                "baseline entry {} matched no finding (stale?)",
+                s.describe()
+            ));
+        }
+    }
+    (active, suppressed, warnings)
+}
+
+/// Does a finding fail the gate? `None` is the historic any-finding gate; an unrated finding
+/// always gates under a severity floor (it did not say it was harmless), never under `none`.
+fn tree_gates(f: &OwnedFinding, gate: Option<TreeGate>) -> bool {
+    match gate {
+        None => true,
+        Some(TreeGate::Never) => false,
+        Some(TreeGate::AtLeast(t)) => f.severity.is_none_or(|s| s >= t),
+    }
+}
+
+fn render_tree_jsonl(
+    active: &[OwnedFinding],
+    suppressed: &[(OwnedFinding, TreeSuppression)],
+) -> String {
+    let mut out = String::new();
+    for f in active {
+        out.push_str(&f.to_json().to_string());
+        out.push('\n');
+    }
+    for (f, s) in suppressed {
+        let mut v = f.to_json();
+        if let Some(obj) = v.as_object_mut() {
+            obj.insert("suppressed".to_string(), json!(true));
+            obj.insert("suppression_reason".to_string(), json!(s.reason));
+        }
+        out.push_str(&v.to_string());
+        out.push('\n');
+    }
+    out
+}
+
+fn render_tree_json(
+    active: &[OwnedFinding],
+    suppressed: &[(OwnedFinding, TreeSuppression)],
+    files_scanned: usize,
+    files_skipped: usize,
+    gating: usize,
+    rules_loaded: usize,
+) -> String {
+    let doc = json!({
+        "version": 1,
+        "tool": "talon-scan",
+        "findings": active.iter().map(OwnedFinding::to_json).collect::<Vec<_>>(),
+        "suppressed": suppressed
+            .iter()
+            .map(|(f, s)| json!({
+                "finding": f.to_json(),
+                "suppression": {"rule": s.rule, "file": s.file, "expires": s.expires.to_string(), "reason": s.reason},
+            }))
+            .collect::<Vec<_>>(),
+        "summary": {
+            "files_scanned": files_scanned,
+            "files_skipped": files_skipped,
+            "findings": active.len(),
+            "suppressed": suppressed.len(),
+            "gating": gating,
+            "rules_loaded": rules_loaded,
+        },
+    });
+    format!("{doc}\n")
+}
+
+/// A repository-relative artifact URI for SARIF: GitHub code scanning maps results by path
+/// relative to the checkout root, not by the absolute path a scan of a directory argument
+/// produces.
+fn sarif_uri(path: &str) -> String {
+    let p = Path::new(path);
+    let rel = std::env::current_dir()
+        .ok()
+        .and_then(|cwd| p.strip_prefix(&cwd).ok().map(Path::to_path_buf))
+        .unwrap_or_else(|| p.to_path_buf());
+    let s = rel.to_string_lossy().replace('\\', "/");
+    s.strip_prefix("./")
+        .map_or_else(|| s.clone(), |x| x.to_string())
+}
+
+/// SARIF for code scanning: only the ACTIVE findings.
+///
+/// Code scanning does not honour SARIF external suppressions: every suppressed
+/// result it receives becomes an open alert, and the check run then goes red on a
+/// pull request that touches a line a baselined finding sits on. The suppressed
+/// findings stay in the JSON/JSONL report instead, so the baseline keeps its
+/// "suppress without hiding" meaning without publishing alerts nobody intends.
+fn render_tree_sarif(active: &[OwnedFinding]) -> String {
+    let mut levels: std::collections::BTreeMap<&str, Option<Severity>> =
+        std::collections::BTreeMap::new();
+    for f in active {
+        levels.insert(f.rule.as_str(), f.severity);
+    }
+    let rules: Vec<serde_json::Value> = levels
+        .iter()
+        .map(|(name, sev)| {
+            json!({
+                "id": name,
+                "name": name,
+                "shortDescription": {"text": format!("talon rule {name}")},
+                "properties": {"severity": sev.map(Severity::as_str)},
+            })
+        })
+        .collect();
+    let index: std::collections::BTreeMap<&str, usize> =
+        levels.keys().enumerate().map(|(i, n)| (*n, i)).collect();
+    let results: Vec<serde_json::Value> = active
+        .iter()
+        .map(|f| {
+            json!({
+                "ruleId": f.rule,
+                "ruleIndex": index.get(f.rule.as_str()).copied().unwrap_or(0),
+                "level": f.sarif_level(),
+                "message": {"text": format!("{} fired on {} ({} matched pattern(s))", f.rule, sarif_uri(&f.file), f.patterns.len())},
+                "locations": [{
+                    "physicalLocation": {
+                        "artifactLocation": {"uri": sarif_uri(&f.file)},
+                        "region": {"startLine": f.line, "startColumn": f.column},
+                    }
+                }],
+                "properties": {"severity": f.severity.map(Severity::as_str), "patterns": f.patterns},
+            })
+        })
+        .collect();
+    let doc = json!({
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {
+                "name": "talon-scan",
+                "informationUri": "https://github.com/webfold-ai/talon",
+                "rules": rules,
+            }},
+            "results": results,
+        }],
+    });
+    format!("{doc}\n")
 }
 
 /// `--web`: scan captured traffic with the passive web rule pack.

@@ -354,3 +354,265 @@ fn findings_are_emitted_in_severity_order() {
     fs::remove_dir_all(&dir).ok();
     fs::remove_dir_all(&rules).ok();
 }
+
+// ── TREE REPORTING: multiple paths, SARIF, baseline, fail-on ──
+//
+// These are the surfaces the `action.yml` composite action drives: a directory or a list of
+// changed files, SARIF for code scanning, a baseline that suppresses without hiding, and a
+// severity threshold that decides the exit code.
+
+#[test]
+fn multiple_paths_are_scanned_in_one_run() {
+    let a = tempdir("multi-a");
+    let b = tempdir("multi-b");
+    write(&a, "one.sh", "cat ~/.ssh/id_rsa\n");
+    write(&b, "two.py", "cat ~/.aws/credentials\n");
+
+    let out = Command::new(bin())
+        .arg(a.join("one.sh"))
+        .arg(b.join("two.py"))
+        .output()
+        .expect("run talon-scan");
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("one.sh"), "{stdout}");
+    assert!(stdout.contains("two.py"), "{stdout}");
+
+    fs::remove_dir_all(&a).ok();
+    fs::remove_dir_all(&b).ok();
+}
+
+#[test]
+fn sarif_report_is_valid_and_written_to_the_output_file() {
+    let dir = tempdir("sarif");
+    write(&dir, "leak.sh", "cat ~/.ssh/id_rsa\n");
+    let out_file = dir.join("talon.sarif");
+
+    let out = Command::new(bin())
+        .arg(&dir)
+        .arg("--format")
+        .arg("sarif")
+        .arg("--output")
+        .arg(&out_file)
+        .output()
+        .expect("run talon-scan");
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty(), "the report went to the file");
+
+    let doc: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&out_file).expect("sarif written"))
+            .expect("valid JSON");
+    assert_eq!(doc["version"], "2.1.0");
+    let run = &doc["runs"][0];
+    assert_eq!(run["tool"]["driver"]["name"], "talon-scan");
+    let results = run["results"].as_array().expect("results array");
+    assert!(!results.is_empty(), "expected at least one SARIF result");
+    assert!(
+        results
+            .iter()
+            .any(|r| r["ruleId"] == "ssh-private-key-exfil" && r["level"] == "error"),
+        "a critical finding is a SARIF error: {results:#?}"
+    );
+    // The location points at the offending file, not at an absolute machine path.
+    let uri = results[0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+        .as_str()
+        .unwrap();
+    assert!(uri.ends_with("leak.sh"), "{uri}");
+
+    fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn baseline_suppresses_without_hiding_and_fail_on_gates() {
+    let dir = tempdir("baseline");
+    write(&dir, "leak.sh", "cat ~/.ssh/id_rsa\n");
+    write(&dir, "other.sh", "cat ~/.aws/credentials\n");
+    let baseline = dir.join("baseline.json");
+    fs::write(
+        &baseline,
+        r#"{"version":1,"suppressions":[{"rule":"ssh-private-key-exfil","file":"*leak.sh","expires":"2099-12-31","reason":"accepted test fixture"}]}"#,
+    )
+    .unwrap();
+
+    // The suppressed critical finding is reported, not hidden, and a finding outside the
+    // baseline still gates at --fail-on high.
+    let out = Command::new(bin())
+        .arg(&dir)
+        .arg("--baseline")
+        .arg(&baseline)
+        .arg("--fail-on")
+        .arg("high")
+        .arg("--today")
+        .arg("2026-12-22")
+        .arg("--format")
+        .arg("json")
+        .output()
+        .expect("run talon-scan");
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "the unsuppressed high finding gates"
+    );
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("json report");
+    assert_eq!(doc["summary"]["suppressed"], 1, "{doc:#?}");
+    assert!(
+        doc["suppressed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["finding"]["rule"] == "ssh-private-key-exfil"
+                && s["suppression"]["reason"] == "accepted test fixture"),
+        "a suppressed finding stays in the report: {doc:#?}"
+    );
+
+    // With --fail-on critical only, the remaining high finding does not gate.
+    let out = Command::new(bin())
+        .arg(&dir)
+        .arg("--baseline")
+        .arg(&baseline)
+        .arg("--fail-on")
+        .arg("critical")
+        .arg("--today")
+        .arg("2026-12-22")
+        .output()
+        .expect("run talon-scan");
+    // The high finding is below the critical floor, so nothing active gates.
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    // A finding outside the baseline gates once the floor reaches it.
+    let out = Command::new(bin())
+        .arg(&dir)
+        .arg("--baseline")
+        .arg(&baseline)
+        .arg("--fail-on")
+        .arg("high")
+        .arg("--today")
+        .arg("2026-12-22")
+        .output()
+        .expect("run talon-scan");
+    assert_eq!(out.status.code(), Some(1));
+
+    // An expired entry stops suppressing: the critical finding is active again.
+    let out = Command::new(bin())
+        .arg(&dir)
+        .arg("--baseline")
+        .arg(&baseline)
+        .arg("--fail-on")
+        .arg("critical")
+        .arg("--today")
+        .arg("2100-01-01")
+        .output()
+        .expect("run talon-scan");
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("expired"));
+
+    fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_baselined_finding_is_absent_from_the_sarif_uploaded_to_code_scanning() {
+    let dir = tempdir("sarif-baseline");
+    write(&dir, "env.py", "import os\nos.environ.items()\n");
+    let baseline = dir.join("baseline.json");
+    fs::write(
+        &baseline,
+        r#"{"version":1,"suppressions":[{"rule":"env-secret-harvesting","file":"*env.py","expires":"2099-12-31","reason":"accepted test fixture"}]}"#,
+    )
+    .unwrap();
+
+    // Code scanning does not honour SARIF external suppressions, so a suppressed result in
+    // the uploaded SARIF becomes an open alert. The upload carries the active findings only.
+    let sarif = dir.join("talon.sarif");
+    let out = Command::new(bin())
+        .arg(&dir)
+        .arg("--baseline")
+        .arg(&baseline)
+        .arg("--today")
+        .arg("2026-12-22")
+        .arg("--format")
+        .arg("sarif")
+        .arg("--output")
+        .arg(&sarif)
+        .output()
+        .expect("run talon-scan");
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "the only finding is baselined: stderr {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let doc: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&sarif).expect("sarif written"))
+            .expect("valid JSON");
+    let results = doc["runs"][0]["results"].as_array().expect("results array");
+    assert!(
+        results.is_empty(),
+        "a baselined finding must not reach code scanning: {results:#?}"
+    );
+
+    // The same finding stays in the JSON report, under `suppressed`.
+    let out = Command::new(bin())
+        .arg(&dir)
+        .arg("--baseline")
+        .arg(&baseline)
+        .arg("--today")
+        .arg("2026-12-22")
+        .arg("--format")
+        .arg("json")
+        .output()
+        .expect("run talon-scan");
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("json report");
+    assert_eq!(doc["summary"]["suppressed"], 1, "{doc:#?}");
+    assert!(
+        doc["suppressed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["finding"]["rule"] == "env-secret-harvesting"),
+        "the suppressed finding is still reported in JSON: {doc:#?}"
+    );
+
+    fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn fail_on_threshold_controls_the_exit_code() {
+    let dir = tempdir("threshold");
+    write(&dir, "env.py", "import os\nos.environ.items()\n"); // medium: env-secret-harvesting
+
+    let at_high = Command::new(bin())
+        .arg(&dir)
+        .arg("--fail-on")
+        .arg("high")
+        .output()
+        .expect("run talon-scan");
+    assert_eq!(
+        at_high.status.code(),
+        Some(0),
+        "a medium finding is below high"
+    );
+
+    let at_medium = Command::new(bin())
+        .arg(&dir)
+        .arg("--fail-on")
+        .arg("medium")
+        .output()
+        .expect("run talon-scan");
+    assert_eq!(
+        at_medium.status.code(),
+        Some(1),
+        "a medium finding gates at medium"
+    );
+
+    fs::remove_dir_all(&dir).ok();
+}

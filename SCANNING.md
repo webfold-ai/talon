@@ -347,6 +347,10 @@ determinism). Not verified: real browser (Chrome/Firefox) HAR exports, large rea
 (Common Crawl), and an end-to-end live webfold crawl (its SSRF policy refuses loopback targets and
 the build sandbox has no public test site).
 
+## The skills scanner (`skill-scan`)
+
+`skill-scan` is a separate binary (not a `talon-scan` mode): it reads skill directories (`SKILL.md` plus bundled files) and reports instruction overrides, risky commands, missing descriptions and near-duplicate skills. The near-duplicate check compares two skills by Jaccard similarity over 3-word shingles of their name, description, body and bundled files. `--overlap-threshold` sets the floor and defaults to **0.45**; the reason is that two skills that are the same prose with a word added measure about 0.47, so a 0.60 floor reported nothing for exactly the near-duplicates the gate exists to surface. The default is pinned by `tests/skill_scan_cli.rs` (a 0.461 pair is reported, a 0.391 pair is not).
+
 ## What is NOT wired into this CLI, and why
 
 - **`talon::agentsec::AgentScanner`** (the CountLM byte-level classifier described in

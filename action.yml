@@ -1,0 +1,167 @@
+name: talon scan
+description: >-
+  Scan a directory or a pull request's changed files with talon-scan, write SARIF and
+  upload it to GitHub code scanning. A baseline file and a fail-on threshold decide
+  whether the job gates.
+
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  path:
+    description: >-
+      Directory or file to scan. Ignored when changed-files is true.
+    required: false
+    default: "."
+  changed-files:
+    description: >-
+      "true" scans only the files a pull request changed. On a pull_request event the
+      base and head SHAs come from the event payload (what GitHub says the PR changed);
+      otherwise it falls back to a git diff against the base branch, so the checkout
+      needs the base ref (actions/checkout with fetch-depth 0).
+    required: false
+    default: "false"
+  rules:
+    description: >-
+      Rule directory to load on top of the built-in rules (talon-scan --rules).
+    required: false
+    default: "rules/darkweb"
+  fail-on:
+    description: >-
+      Lowest severity that fails the job: info | low | medium | high | critical | none.
+      talon-scan --fail-on.
+    required: false
+    default: "high"
+  baseline:
+    description: >-
+      Optional baseline JSON file. Suppressed findings are still reported (SARIF
+      suppressions) but do not gate; entries expire.
+    required: false
+    default: ""
+  sarif:
+    description: Where to write the SARIF 2.1.0 report.
+    required: false
+    default: "talon.sarif"
+  today:
+    description: >-
+      Optional YYYY-MM-DD date pinning baseline expiry, so a run is reproducible.
+    required: false
+    default: ""
+  category:
+    description: The code-scanning category, so two runs (a self-scan and a PR scan) do not overwrite each other.
+    required: false
+    default: "talon"
+  talon-version:
+    description: >-
+      The talon release to install when the action runs outside the talon repository:
+      the tag form v<version>. v0.1.4 is the first release that carries this action;
+      caretaker's apply creates that tag after the merge that adds it (items 530 and
+      556). Ignored when the checked-out repository is talon itself.
+    required: false
+    default: "v0.1.4"
+
+outputs:
+  sarif:
+    description: The SARIF file that was written.
+    value: ${{ inputs.sarif }}
+
+runs:
+  using: composite
+  steps:
+    - name: Obtain talon-scan
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ -f Cargo.toml ] && grep -q '^name = "talon"' Cargo.toml && [ -f src/bin/talon-scan.rs ]; then
+          # Running inside the talon repository: build the checked-out tree.
+          cargo build --locked --release --bin talon-scan
+          echo "$GITHUB_WORKSPACE/target/release" >> "$GITHUB_PATH"
+          exit 0
+        fi
+        tag='${{ inputs.talon-version }}'
+        bin_dir="$RUNNER_TEMP/talon-bin"
+        mkdir -p "$bin_dir"
+        # Build talon-scan from the release tag. talon-scan is a binary of the `talon`
+        # package, not a package of its own: `cargo install ... talon-scan` is exit 101.
+        # The first-party dependencies are public, so this needs no credential. A
+        # prebuilt release asset is a follow-up: no tag publishes one, and an asset
+        # must be checksum-verified against a pinned value before it is trusted.
+        cargo install --locked --git https://github.com/webfold-ai/talon --tag "$tag" \
+          --bin talon-scan talon --root "$RUNNER_TEMP/talon-install"
+        cp "$RUNNER_TEMP/talon-install/bin/talon-scan" "$bin_dir/"
+        echo "$bin_dir" >> "$GITHUB_PATH"
+
+    - name: Select the files to scan
+      id: select
+      shell: bash
+      env:
+        CHANGED_FILES: ${{ inputs.changed-files }}
+        SCAN_PATH: ${{ inputs.path }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        BASE_REF: ${{ github.base_ref }}
+      run: |
+        set -euo pipefail
+        list="$RUNNER_TEMP/talon-files.txt"
+        : > "$list"
+        if [ "$CHANGED_FILES" = "true" ]; then
+          if [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ]; then
+            # The event payload is authoritative: it is what GitHub recorded as the PR's
+            # base and head, independent of how the checkout fetched its refs.
+            git fetch --no-tags --depth=1 origin "$BASE_SHA" || true
+            git diff --name-only --diff-filter=ACMR "$BASE_SHA" "$HEAD_SHA" > "$list"
+          elif [ -n "${BASE_REF:-}" ]; then
+            git fetch --no-tags origin "$BASE_REF"
+            git diff --name-only --diff-filter=ACMR "origin/$BASE_REF...HEAD" > "$list"
+          else
+            echo "changed-files: no pull_request payload and no base branch; run on a pull request" >&2
+            exit 2
+          fi
+          # A deleted or renamed-away file has no content to scan.
+          while IFS= read -r f; do [ -e "$f" ] && printf '%s\n' "$f"; done < "$list" > "$list.existing"
+          mv "$list.existing" "$list"
+        else
+          printf '%s\n' "$SCAN_PATH" > "$list"
+        fi
+        echo "files to scan: $(wc -l < "$list")"
+
+    - name: Run talon-scan
+      id: scan
+      shell: bash
+      env:
+        RULES: ${{ inputs.rules }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        BASELINE: ${{ inputs.baseline }}
+        SARIF: ${{ inputs.sarif }}
+        TODAY: ${{ inputs.today }}
+      run: |
+        set -uo pipefail
+        args=(--format sarif --output "$SARIF" --fail-on "$FAIL_ON")
+        [ -n "$RULES" ] && args+=(--rules "$RULES")
+        [ -n "$BASELINE" ] && args+=(--baseline "$BASELINE")
+        [ -n "$TODAY" ] && args+=(--today "$TODAY")
+        mapfile -t paths < "$RUNNER_TEMP/talon-files.txt"
+        if [ "${#paths[@]}" -eq 0 ]; then
+          echo "nothing to scan"
+          printf '{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0","runs":[]}\n' > "$SARIF"
+          exit 0
+        fi
+        talon-scan "${paths[@]}" "${args[@]}"
+
+    - name: Ensure the SARIF file exists
+      if: always()
+      shell: bash
+      run: |
+        [ -s '${{ inputs.sarif }}' ] || printf '{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0","runs":[]}\n' > '${{ inputs.sarif }}'
+
+    # The SARIF holds only the ACTIVE findings (talon-scan leaves the baseline-suppressed ones
+    # out of it): code scanning does not honour SARIF external suppressions, so uploading them
+    # would open an alert per suppressed finding. The re-upload in the same category also
+    # closes the alerts that this analysis no longer carries.
+    - name: Upload SARIF to code scanning
+      if: always()
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      with:
+        sarif_file: ${{ inputs.sarif }}
+        category: ${{ inputs.category }}

@@ -46,7 +46,22 @@ pub struct Overlap {
     pub similarity: f64,
 }
 
-/// The text a skill is compared by: its front matter plus its bundled files.
+/// The SKILL.md body without its YAML front matter: the name and description are already
+/// added separately, and counting the front matter a second time dilutes the shingles of a
+/// short document until a near-identical pair measures as unrelated.
+fn body_without_front_matter(md: &str) -> &str {
+    let Some(rest) = md.strip_prefix("---") else {
+        return md;
+    };
+    let Some(end) = rest.find("\n---") else {
+        return md;
+    };
+    let after = &rest[end + 4..];
+    after.trim_start_matches('\n')
+}
+
+/// The text a skill is compared by: its name and description once, its SKILL.md body, and
+/// its bundled files.
 fn skill_text(skill: &Skill) -> String {
     let mut text = String::new();
     text.push_str(&skill.name);
@@ -54,7 +69,7 @@ fn skill_text(skill: &Skill) -> String {
     text.push_str(&skill.description);
     if let Some(md) = &skill.skill_md {
         text.push(' ');
-        text.push_str(md);
+        text.push_str(body_without_front_matter(md));
     }
     for (_, body) in &skill.files {
         text.push(' ');
@@ -161,6 +176,19 @@ mod tests {
         let a = skill("alpha", "fetch the weather report for a city");
         let b = skill("beta", "rotate a video and burn subtitles");
         assert!(find_overlaps(&[a, b], 0.5, 3).is_empty());
+    }
+
+    #[test]
+    fn front_matter_is_stripped_from_the_compared_text() {
+        assert_eq!(
+            body_without_front_matter("---\nname: x\n---\n\n# Body\n"),
+            "# Body\n"
+        );
+        assert_eq!(body_without_front_matter("# No matter\n"), "# No matter\n");
+        assert_eq!(
+            body_without_front_matter("---\nunterminated"),
+            "---\nunterminated"
+        );
     }
 
     #[test]

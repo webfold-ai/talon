@@ -143,6 +143,59 @@ fn near_duplicate_skills_are_reported() {
     assert!(stdout.contains("skill-near-duplicate"), "{stdout}");
 }
 
+/// The near-duplicate gate's default threshold is 0.45: two skills that share two paragraphs
+/// and differ in one measure 0.461 and are reported with no flag.
+#[test]
+fn the_default_overlap_threshold_reports_a_pair_near_half() {
+    let dir = fixture_dir("overlap-half");
+    write_skill(
+        &dir,
+        "solar",
+        "name: solar\ndescription: Explain how a solar installation is planned.\n",
+        "# Solar\n\nthe deployment guide explains how operators install services inspect logs rotate credentials and verify backups before promoting a release a careful runbook names every step records the expected output and tells the reader which command proves the state changed solar panels track sunlight across rooftops while inverters convert direct current into alternating power\n",
+        &[],
+    );
+    write_skill(
+        &dir,
+        "wind",
+        "name: wind\ndescription: Explain how a wind installation is planned.\n",
+        "# Wind\n\nthe deployment guide explains how operators install services inspect logs rotate credentials and verify backups before promoting a release a careful runbook names every step records the expected output and tells the reader which command proves the state changed wind turbines spin in coastal gusts and generators feed clean electricity into regional grids\n",
+        &[],
+    );
+    let (code, stdout, stderr) = run(&dir, &[]);
+    assert_eq!(
+        code, 1,
+        "a medium finding gates the default floor: {stderr}"
+    );
+    assert!(stdout.contains("skill-near-duplicate"), "{stdout}");
+    assert!(stdout.contains("similarity 0.461"), "{stdout}");
+}
+
+/// ... and a pair that shares three paragraphs but differs in more measures 0.391, so the
+/// default does not report it (a 0.40 floor would).
+#[test]
+fn the_default_overlap_threshold_ignores_a_pair_near_four_tenths() {
+    let dir = fixture_dir("overlap-four-tenths");
+    write_skill(
+        &dir,
+        "solar",
+        "name: solar\ndescription: Explain how a solar installation is planned.\n",
+        "# Solar\n\nthe deployment guide explains how operators install services inspect logs rotate credentials and verify backups before promoting a release a careful runbook names every step records the expected output and tells the reader which command proves the state changed when a check fails the operator reads the message compares it with the recorded baseline and decides whether the difference is new solar panels track sunlight across rooftops while inverters convert direct current into alternating power\n",
+        &[],
+    );
+    write_skill(
+        &dir,
+        "wind",
+        "name: wind\ndescription: Explain how a wind installation is planned.\n",
+        "# Wind\n\nthe deployment guide explains how operators install services inspect logs rotate credentials and verify backups before promoting a release a careful runbook names every step records the expected output and tells the reader which command proves the state changed when a check fails the operator reads the message compares it with the recorded baseline and decides whether the difference is new wind turbines spin in coastal gusts and generators feed clean electricity into regional grids forecast models estimate tomorrow breeze so operators schedule maintenance while the blades turn slowly technicians inspect the gearbox annually since wear on the bearings shortens the life of the machine sensors log vibration every minute and a control room alarms when the pattern leaves its normal band\n",
+        &[],
+    );
+    let (code, stdout, stderr) = run(&dir, &[]);
+    assert_eq!(code, 0, "nothing gates: {stdout} {stderr}");
+    assert!(!stdout.contains("skill-near-duplicate"), "{stdout}");
+    assert!(stderr.contains("0 overlapping pairs"), "{stderr}");
+}
+
 #[test]
 fn fail_on_can_be_raised_above_the_findings() {
     let dir = fixture_dir("threshold");

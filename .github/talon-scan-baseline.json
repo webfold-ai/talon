@@ -1,0 +1,527 @@
+{
+  "version": 1,
+  "suppressions": [
+    {
+      "rule": "Dark-web credential dump post",
+      "file": "*rules/darkweb/iocs-email.yar",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "Dark-web credential dump post",
+      "file": "*rules/darkweb/sigma/darkweb-credential-dump.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "Dark-web credential dump post",
+      "file": "*tests/talon_scan_cli.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "cloud-credential-harvesting",
+      "file": "*docs/WEB-RULES.md",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "cloud-credential-harvesting",
+      "file": "*rules/web/rules.json",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "cloud-credential-harvesting",
+      "file": "*src/agentsec.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "cloud-credential-harvesting",
+      "file": "*src/bin/talon-scan.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "cloud-credential-harvesting",
+      "file": "*src/skills/checks.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "cloud-credential-harvesting",
+      "file": "*src/web/rules.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "cloud-credential-harvesting",
+      "file": "*tests/fixtures/web/cases/leakage.json",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "cloud-credential-harvesting",
+      "file": "*tests/talon_scan_cli.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "crawler_fingerprint_ack",
+      "file": "*rules/darkweb/tarpit-anti-crawl.yar",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "crypto_btc_bech32_address",
+      "file": "*.github/workflows/ci.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "crypto_btc_bech32_address",
+      "file": "*evidence.jsonl",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "crypto_btc_bech32_address",
+      "file": "*src/stix.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "crypto_btc_bech32_address",
+      "file": "*tests/darkweb_rule_pack.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "crypto_btc_bech32_address",
+      "file": "*tests/talon_scan_cli.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "crypto_eth_address",
+      "file": "*.github/workflows/ci.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "crypto_xmr_monero_address",
+      "file": "*evidence.jsonl",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "darkweb-redact-bypass-btc",
+      "file": "*evidence.jsonl",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "darkweb-redact-bypass-btc",
+      "file": "*rules/darkweb/semgrep/darkweb-pii-redact.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "darkweb-redact-bypass-btc",
+      "file": "*tests/talon_scan_cli.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "darkweb-redact-bypass-onion",
+      "file": "*.github/talon-scan-baseline.json",
+      "expires": "2027-06-30",
+      "reason": "the baseline names the dark-web rule ids, which the onion rule text-matches; the entry suppresses only the baseline file itself"
+    },
+    {
+      "rule": "darkweb-redact-bypass-onion",
+      "file": "*README.md",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "darkweb-redact-bypass-onion",
+      "file": "*policies/darkweb-policy.tsv",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "darkweb-redact-bypass-onion",
+      "file": "*rules/darkweb/iocs-onion.yar",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "darkweb-redact-bypass-onion",
+      "file": "*rules/darkweb/semgrep/darkweb-pii-redact.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "darkweb-redact-bypass-onion",
+      "file": "*rules/darkweb/sigma/darkweb-credential-dump.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "darkweb-redact-bypass-onion",
+      "file": "*rules/darkweb/sigma/darkweb-leaked-pii.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "darkweb-redact-bypass-onion",
+      "file": "*rules/darkweb/sigma/darkweb-ransomware-claim.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "darkweb-redact-bypass-onion",
+      "file": "*rules/darkweb/tarpit-anti-crawl.yar",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "darkweb-redact-bypass-onion",
+      "file": "*src/stix.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "darkweb-redact-bypass-onion",
+      "file": "*tests/darkweb_rule_pack.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "dns-exfiltration",
+      "file": "*src/agentsec.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "dns-exfiltration",
+      "file": "*src/bin/talon-scan.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "dns-exfiltration",
+      "file": "*tests/talon_scan_cli.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "domain_high_risk_tld",
+      "file": "*src/bin/talon.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "email_disposable_provider",
+      "file": "*rules/darkweb/iocs-email.yar",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "email_disposable_provider",
+      "file": "*tests/darkweb_rule_pack.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "email_with_credential_hint",
+      "file": "*rules/darkweb/sigma/darkweb-credential-dump.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "email_with_credential_hint",
+      "file": "*src/lib.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "email_with_credential_hint",
+      "file": "*src/regex_lite.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "email_with_credential_hint",
+      "file": "*src/web/util.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "email_with_credential_hint",
+      "file": "*tests/darkweb_rule_pack.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "email_with_credential_hint",
+      "file": "*tests/talon_scan_cli.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "env-secret-harvesting",
+      "file": "*src/agentsec.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "env-secret-harvesting",
+      "file": "*src/bin/talon-scan.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "env-secret-harvesting",
+      "file": "*tests/talon_scan_cli.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "hash_md5",
+      "file": "*tests/fixtures/mail/sample.hdb",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "hash_sha1",
+      "file": "*.github/workflows/ci.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "hash_sha1",
+      "file": "*.github/workflows/codeql.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "hash_sha1",
+      "file": "*.github/workflows/dependency-review.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "hash_sha1",
+      "file": "*.github/workflows/fuzz.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "hash_sha1",
+      "file": "*.github/workflows/gitleaks.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "hash_sha1",
+      "file": "*.github/workflows/release-on-main.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "hash_sha1",
+      "file": "*.github/workflows/release.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "hash_sha1",
+      "file": "*.github/workflows/scan.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "hash_sha1",
+      "file": "*.github/workflows/scorecard.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "hash_sha1",
+      "file": "*.github/workflows/supply-chain.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "hash_sha1",
+      "file": "*Cargo.lock",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "hash_sha1",
+      "file": "*README.md",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "hash_sha1",
+      "file": "*action.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "hash_sha256",
+      "file": "*.github/workflows/gitleaks.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "hash_sha256",
+      "file": "*Cargo.lock",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "hash_sha256",
+      "file": "*src/stix.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "hash_sha256",
+      "file": "*tests/darkweb_rule_pack.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "hash_sha512",
+      "file": "*evidence.jsonl",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "obfuscated-exec",
+      "file": "*src/bin/talon-scan.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "obfuscated-exec",
+      "file": "*src/lib.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "onion_v3_address",
+      "file": "*tests/darkweb_rule_pack.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "pipe-to-shell-dropper",
+      "file": "*.github/workflows/gitleaks.yml",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "pipe-to-shell-dropper",
+      "file": "*README.md",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "pipe-to-shell-dropper",
+      "file": "*src/bin/talon-scan.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "prompt-injection-marker",
+      "file": "*src/agentsec.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "prompt-injection-marker",
+      "file": "*src/bin/talon-scan.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "prompt-injection-marker",
+      "file": "*src/skills/checks.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "reverse-shell",
+      "file": "*src/bin/talon-scan.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "ssh-private-key-exfil",
+      "file": "*SCANNING.md",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "ssh-private-key-exfil",
+      "file": "*rules/web/rules.json",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "ssh-private-key-exfil",
+      "file": "*src/bin/talon-scan.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "ssh-private-key-exfil",
+      "file": "*tests/fixtures/web/cases/leakage.json",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "ssh-private-key-exfil",
+      "file": "*tests/talon_scan_cli.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "ssh-private-key-exfil",
+      "file": "*tests/web_scan_cli.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "url_nonstandard_scheme",
+      "file": "*SCANNING.md",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "url_nonstandard_scheme",
+      "file": "*src/web/adapters/htmldir.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "url_nonstandard_scheme",
+      "file": "*tests/web_scan_cli.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    },
+    {
+      "rule": "url_with_ip",
+      "file": "*src/regex_lite.rs",
+      "expires": "2027-06-30",
+      "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
+    }
+  ]
+}
