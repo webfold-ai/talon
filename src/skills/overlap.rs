@@ -180,9 +180,15 @@ mod tests {
 
     #[test]
     fn front_matter_is_stripped_from_the_compared_text() {
-        assert_eq!(body_without_front_matter("---\nname: x\n---\n\n# Body\n"), "# Body\n");
+        assert_eq!(
+            body_without_front_matter("---\nname: x\n---\n\n# Body\n"),
+            "# Body\n"
+        );
         assert_eq!(body_without_front_matter("# No matter\n"), "# No matter\n");
-        assert_eq!(body_without_front_matter("---\nunterminated"), "---\nunterminated");
+        assert_eq!(
+            body_without_front_matter("---\nunterminated"),
+            "---\nunterminated"
+        );
     }
 
     #[test]

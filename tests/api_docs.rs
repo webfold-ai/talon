@@ -31,7 +31,10 @@ fn public_names(src: &str) -> BTreeSet<String> {
         let rest = rest.strip_prefix("async ").unwrap_or(rest);
         let mut words = rest.split_whitespace();
         let Some(kind) = words.next() else { continue };
-        if !matches!(kind, "fn" | "struct" | "enum" | "trait" | "const" | "type" | "mod") {
+        if !matches!(
+            kind,
+            "fn" | "struct" | "enum" | "trait" | "const" | "type" | "mod"
+        ) {
             continue;
         }
         let Some(name) = words.next() else { continue };

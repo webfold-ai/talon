@@ -353,9 +353,9 @@ fn parse_args() -> Result<Option<Opts>> {
                     "medium" => TreeGate::AtLeast(Severity::Medium),
                     "high" => TreeGate::AtLeast(Severity::High),
                     "critical" => TreeGate::AtLeast(Severity::Critical),
-                    other => bail!(
-                        "--fail-on must be info|low|medium|high|critical|none, got {other}"
-                    ),
+                    other => {
+                        bail!("--fail-on must be info|low|medium|high|critical|none, got {other}")
+                    }
                 });
                 opts.web.used_without_web = true;
             }
@@ -659,13 +659,21 @@ fn run() -> Result<i32> {
         .count();
     let report = match format {
         Format::Jsonl => render_tree_jsonl(&active, &suppressed),
-        Format::Json => render_tree_json(&active, &suppressed, files_scanned, files_skipped, gating, rules.len()),
+        Format::Json => render_tree_json(
+            &active,
+            &suppressed,
+            files_scanned,
+            files_skipped,
+            gating,
+            rules.len(),
+        ),
         Format::Sarif => render_tree_sarif(&active, &suppressed),
         Format::Junit => unreachable!("rejected above"),
     };
     match &opts.tree.output {
-        Some(p) => fs::write(p, &report)
-            .with_context(|| format!("writing report to {}", p.display()))?,
+        Some(p) => {
+            fs::write(p, &report).with_context(|| format!("writing report to {}", p.display()))?
+        }
         None => print!("{report}"),
     }
 
@@ -785,7 +793,9 @@ impl TreeSuppression {
         format!(
             "{}{} (expires {})",
             self.rule,
-            self.file.as_deref().map_or(String::new(), |p| format!(" @ {p}")),
+            self.file
+                .as_deref()
+                .map_or(String::new(), |p| format!(" @ {p}")),
             self.expires
         )
     }
@@ -795,8 +805,8 @@ impl TreeSuppression {
 /// Every entry needs `rule`, `expires` and a non-empty `reason`; unknown keys are rejected so a
 /// typo cannot silently create a permanent suppression (the same policy web mode uses).
 fn parse_tree_baseline(path: &Path) -> Result<Vec<TreeSuppression>> {
-    let src = fs::read_to_string(path)
-        .with_context(|| format!("reading baseline {}", path.display()))?;
+    let src =
+        fs::read_to_string(path).with_context(|| format!("reading baseline {}", path.display()))?;
     let doc: serde_json::Value =
         serde_json::from_str(&src).context("baseline is not valid JSON")?;
     if let Some(v) = doc.get("version") {
@@ -822,9 +832,12 @@ fn parse_tree_baseline(path: &Path) -> Result<Vec<TreeSuppression>> {
         let get = |k: &str| obj.get(k).and_then(serde_json::Value::as_str);
         let rule = get("rule")
             .filter(|r| !r.trim().is_empty() && *r != "*")
-            .ok_or_else(|| anyhow::anyhow!("baseline: suppression #{i} needs a specific `rule` id"))?;
-        let expires_s =
-            get("expires").ok_or_else(|| anyhow::anyhow!("baseline: suppression #{i} ({rule}) has no `expires` date"))?;
+            .ok_or_else(|| {
+                anyhow::anyhow!("baseline: suppression #{i} needs a specific `rule` id")
+            })?;
+        let expires_s = get("expires").ok_or_else(|| {
+            anyhow::anyhow!("baseline: suppression #{i} ({rule}) has no `expires` date")
+        })?;
         let expires = Date::parse(expires_s).ok_or_else(|| {
             anyhow::anyhow!(
                 "baseline: suppression #{i} ({rule}): `expires` must be YYYY-MM-DD, got {expires_s:?}"
@@ -832,7 +845,9 @@ fn parse_tree_baseline(path: &Path) -> Result<Vec<TreeSuppression>> {
         })?;
         let reason = get("reason")
             .filter(|r| !r.trim().is_empty())
-            .ok_or_else(|| anyhow::anyhow!("baseline: suppression #{i} ({rule}) needs a non-empty `reason`"))?;
+            .ok_or_else(|| {
+                anyhow::anyhow!("baseline: suppression #{i} ({rule}) needs a non-empty `reason`")
+            })?;
         out.push(TreeSuppression {
             rule: rule.to_string(),
             file: get("file").map(str::to_string),
@@ -850,7 +865,11 @@ fn apply_tree_baseline(
     findings: Vec<OwnedFinding>,
     suppressions: &[TreeSuppression],
     today: Date,
-) -> (Vec<OwnedFinding>, Vec<(OwnedFinding, TreeSuppression)>, Vec<String>) {
+) -> (
+    Vec<OwnedFinding>,
+    Vec<(OwnedFinding, TreeSuppression)>,
+    Vec<String>,
+) {
     let mut active = Vec::new();
     let mut suppressed = Vec::new();
     let mut used = vec![false; suppressions.len()];
@@ -886,7 +905,10 @@ fn apply_tree_baseline(
                 expired_hits[i]
             ));
         } else if !used[i] && today <= s.expires {
-            warnings.push(format!("baseline entry {} matched no finding (stale?)", s.describe()));
+            warnings.push(format!(
+                "baseline entry {} matched no finding (stale?)",
+                s.describe()
+            ));
         }
     }
     (active, suppressed, warnings)
@@ -964,14 +986,16 @@ fn sarif_uri(path: &str) -> String {
         .and_then(|cwd| p.strip_prefix(&cwd).ok().map(Path::to_path_buf))
         .unwrap_or_else(|| p.to_path_buf());
     let s = rel.to_string_lossy().replace('\\', "/");
-    s.strip_prefix("./").map_or_else(|| s.clone(), |x| x.to_string())
+    s.strip_prefix("./")
+        .map_or_else(|| s.clone(), |x| x.to_string())
 }
 
 fn render_tree_sarif(
     active: &[OwnedFinding],
     suppressed: &[(OwnedFinding, TreeSuppression)],
 ) -> String {
-    let mut levels: std::collections::BTreeMap<&str, Option<Severity>> = std::collections::BTreeMap::new();
+    let mut levels: std::collections::BTreeMap<&str, Option<Severity>> =
+        std::collections::BTreeMap::new();
     for f in active {
         levels.insert(f.rule.as_str(), f.severity);
     }

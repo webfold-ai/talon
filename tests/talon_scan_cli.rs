@@ -453,7 +453,11 @@ fn baseline_suppresses_without_hiding_and_fail_on_gates() {
         .arg("json")
         .output()
         .expect("run talon-scan");
-    assert_eq!(out.status.code(), Some(1), "the unsuppressed high finding gates");
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "the unsuppressed high finding gates"
+    );
     let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("json report");
     assert_eq!(doc["summary"]["suppressed"], 1, "{doc:#?}");
     assert!(
@@ -526,7 +530,11 @@ fn fail_on_threshold_controls_the_exit_code() {
         .arg("high")
         .output()
         .expect("run talon-scan");
-    assert_eq!(at_high.status.code(), Some(0), "a medium finding is below high");
+    assert_eq!(
+        at_high.status.code(),
+        Some(0),
+        "a medium finding is below high"
+    );
 
     let at_medium = Command::new(bin())
         .arg(&dir)
@@ -534,7 +542,11 @@ fn fail_on_threshold_controls_the_exit_code() {
         .arg("medium")
         .output()
         .expect("run talon-scan");
-    assert_eq!(at_medium.status.code(), Some(1), "a medium finding gates at medium");
+    assert_eq!(
+        at_medium.status.code(),
+        Some(1),
+        "a medium finding gates at medium"
+    );
 
     fs::remove_dir_all(&dir).ok();
 }
