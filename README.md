@@ -116,7 +116,7 @@ steps:
 | `category` | `talon` | The code-scanning category, so a self-scan and a PR scan do not overwrite each other. |
 | `talon-version` | `v0.1.4` | The tag installed when the action runs outside this repository. `v0.1.4` is the first release that carries this action; caretaker's apply creates it (Orca items 530 and 556). Inside this repository the checked-out tree is built instead. |
 
-Inside this repository, `.github/workflows/scan.yml` uses it twice: a self-scan of the tree on push to `main` and a changed-files scan of each pull request. Neither job is the required `Rust checks` status-check context.
+Inside this repository, `.github/workflows/scan.yml` uses it twice: a self-scan of the tree on push to `main` and a changed-files scan of each pull request. Neither job is named `Rust checks` (that name belongs to `ci.yml`; nothing is required on `main` today).
 
 
 ### Skill scanning

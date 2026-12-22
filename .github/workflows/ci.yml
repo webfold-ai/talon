@@ -14,8 +14,10 @@ env:
 
 jobs:
   rust:
-    # The name `Rust checks` is the required status-check context in the default-branch
-    # ruleset (docs/OPENSSF.md). Renaming this job breaks merges.
+    # The name `Rust checks` is kept stable so a future default-branch ruleset can require it
+    # as a status-check context (docs/OPENSSF.md). talon's main has no ruleset and no branch
+    # protection today, so nothing is required yet: renaming the job would only break that
+    # future wiring.
     name: Rust checks
     runs-on: ubuntu-latest
     steps:
