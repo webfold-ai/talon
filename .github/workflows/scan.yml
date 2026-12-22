@@ -1,0 +1,65 @@
+name: scan
+
+# Self-scan of the tree and a changed-files scan of each pull request, using the
+# repository's own action (action.yml) and publishing SARIF to code scanning.
+# The job names here are deliberately NOT "Rust checks": that is the required
+# status-check context of the default-branch ruleset and belongs to ci.yml alone.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  self-scan:
+    name: talon self-scan (dark-web pack)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Scan the whole tree
+        uses: ./
+        with:
+          path: .
+          rules: rules/darkweb
+          fail-on: high
+          baseline: .github/talon-scan-baseline.json
+          sarif: talon-self.sarif
+
+  changed-files:
+    name: talon changed-files scan
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Scan the pull request's changed files
+        uses: ./
+        with:
+          changed-files: true
+          rules: rules/darkweb
+          fail-on: high
+          baseline: .github/talon-scan-baseline.json
+          sarif: talon-pr.sarif
