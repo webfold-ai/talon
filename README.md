@@ -96,6 +96,7 @@ steps:
       fetch-depth: 0
   - uses: webfold-ai/talon@v0.2.0
     with:
+      talon-version: v0.2.0
       path: .
       rules: rules/darkweb
       fail-on: high
