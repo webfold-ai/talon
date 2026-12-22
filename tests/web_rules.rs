@@ -346,6 +346,7 @@ fn secrets_never_leak_into_any_output_format() {
                     records: 1,
                     skipped: 0,
                     truncated: 0,
+                    contacts: None,
                 },
             );
             for leak in &leaks {

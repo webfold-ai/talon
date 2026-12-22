@@ -14,6 +14,7 @@ pub mod baseline;
 pub mod catalogue;
 pub mod checks;
 pub mod cli;
+pub mod contact;
 pub mod html;
 pub mod record;
 pub mod report;
@@ -55,6 +56,9 @@ pub struct ScanOutcome {
     pub findings: Vec<Finding>,
     pub stats: ScanStats,
     pub errors: Vec<String>,
+    /// The distinct hosts of the records read, sorted, for the disclosure join
+    /// ([`contact::join`]). Empty for a record whose URL does not parse.
+    pub hosts: Vec<String>,
 }
 
 fn merge(stats: &mut ScanStats, s: AdapterStats) {
@@ -80,7 +84,12 @@ pub fn scan(inputs: &[(PathBuf, InputKind)], opts: &ScanOptions<'_>) -> Result<S
             *kind,
             &opts.limits,
             opts.base_url.as_deref(),
-            &mut |rec| opts.rules.evaluate(&rec, &mut findings),
+            &mut |rec| {
+                if let Some(parts) = rec.url_parts() {
+                    out.hosts.push(parts.host);
+                }
+                opts.rules.evaluate(&rec, &mut findings)
+            },
         );
         out.findings.extend(findings);
         match res {
@@ -88,6 +97,8 @@ pub fn scan(inputs: &[(PathBuf, InputKind)], opts: &ScanOptions<'_>) -> Result<S
             Err(e) => out.errors.push(format!("{}: {e:#}", path.display())),
         }
     }
+    out.hosts.sort();
+    out.hosts.dedup();
     report::sort_findings(&mut out.findings);
     Ok(out)
 }

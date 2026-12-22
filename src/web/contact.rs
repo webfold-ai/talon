@@ -1,0 +1,279 @@
+//! Where a finding gets reported: the disclosure contact for every host a scan touched.
+//!
+//! The lookup itself is not done here. Item 780's disclosure-lookup CLI resolves hosts to their
+//! owner and reporting routes (`route_class`, `status`) and writes one JSON object per line;
+//! this module reads that output and joins it to the scanned hosts. Nothing is sent anywhere:
+//! the JSON Lines come from a file the operator names (`--disclosure-contacts`).
+//!
+//! The wire shape follows 780's contract as stated and is read leniently: the host is `domain`,
+//! `input` or `host`; the owner is `owner` or `organization`; the status is `status`; the routes
+//! are `routes`, `contacts` or `contactGroups` (a group's own `contacts` are read too), each
+//! with `value` and optionally `type`, `route_class`/`routeClass`, `relation` and `confidence`.
+//! Keys this module does not name stay in [`Disclosure::raw`].
+
+use serde::Serialize;
+use serde_json::Value;
+
+/// One reporting route, as the lookup CLI named it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Route {
+    /// The CLI's route class (`first_party`, `authorized_agent`, `related_party`, …), if given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route_class: Option<String>,
+    /// The route's kind (`security_txt`, `email`, `url`, …), if given.
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    pub value: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relation: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<String>,
+}
+
+/// One line of the lookup CLI's output.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Disclosure {
+    /// The host the lookup was for, normalised (lower case, no port, no path).
+    pub host: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    /// The CLI's status (`complete`, `partial`, `not_found`, …), if given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    pub routes: Vec<Route>,
+    /// The line as written, for everything this module does not name.
+    pub raw: Value,
+}
+
+/// A scanned host joined to the disclosure that covers it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Contact {
+    pub host: String,
+    /// `None` when no line of the lookup output covers this host: nothing is known, which is
+    /// not the same as "no program".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disclosure: Option<Disclosure>,
+}
+
+/// The host part of whatever the lookup CLI wrote for a host: a bare host, `host:port` or a URL.
+fn host_key(s: &str) -> String {
+    let s = s.trim();
+    let rest = s.split_once("://").map_or(s, |(_, r)| r);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let authority = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let host = if authority.starts_with('[') {
+        authority.split_once(']').map_or(authority, |(h, _)| h)
+    } else if authority.bytes().filter(|b| *b == b':').count() == 1 {
+        authority.split_once(':').map_or(authority, |(h, _)| h)
+    } else {
+        authority
+    };
+    host.trim_end_matches('.').to_ascii_lowercase()
+}
+
+/// True when `host` is `domain` or a subdomain of it (a label boundary, never a string suffix).
+pub fn under(host: &str, domain: &str) -> bool {
+    if domain.is_empty() {
+        return false;
+    }
+    host == domain
+        || (host.len() > domain.len()
+            && host.ends_with(domain)
+            && host.as_bytes()[host.len() - domain.len() - 1] == b'.')
+}
+
+fn first_str<'a>(obj: &'a serde_json::Map<String, Value>, keys: &[&str]) -> Option<&'a str> {
+    keys.iter()
+        .find_map(|k| obj.get(*k).and_then(Value::as_str))
+        .filter(|s| !s.trim().is_empty())
+}
+
+fn route_from(v: &Value) -> Option<Route> {
+    let obj = v.as_object()?;
+    let value = obj.get("value").and_then(Value::as_str)?.trim();
+    if value.is_empty() {
+        return None;
+    }
+    Some(Route {
+        route_class: first_str(obj, &["route_class", "routeClass", "class"]).map(str::to_string),
+        kind: first_str(obj, &["type", "kind"]).map(str::to_string),
+        value: value.to_string(),
+        relation: first_str(obj, &["relation", "relationship"]).map(str::to_string),
+        confidence: first_str(obj, &["confidence"]).map(str::to_string),
+    })
+}
+
+/// Parse JSON Lines in the lookup CLI's shape. Blank lines are skipped; a line that is not a
+/// JSON object, or names no host, comes back as an error string and is left out of the result.
+///
+/// O(lines) time over the input and O(lines) space for the result; the unit is one line.
+pub fn parse_jsonl(text: &str) -> (Vec<Disclosure>, Vec<String>) {
+    let mut out = Vec::new();
+    let mut errors = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        let n = i + 1;
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let obj = match serde_json::from_str::<Value>(line) {
+            Ok(Value::Object(o)) => o,
+            Ok(_) => {
+                errors.push(format!("line {n}: not a JSON object"));
+                continue;
+            }
+            Err(e) => {
+                errors.push(format!("line {n}: not JSON ({e})"));
+                continue;
+            }
+        };
+        let host = first_str(&obj, &["domain", "input", "host"])
+            .map(host_key)
+            .filter(|h| !h.is_empty());
+        let Some(host) = host else {
+            errors.push(format!("line {n}: no domain, input or host"));
+            continue;
+        };
+        let mut routes: Vec<Route> = Vec::new();
+        for key in ["routes", "contacts", "contactGroups", "contact_groups"] {
+            let Some(Value::Array(items)) = obj.get(key) else {
+                continue;
+            };
+            for item in items {
+                match item.get("contacts") {
+                    Some(Value::Array(inner)) => {
+                        for c in inner {
+                            if let Some(r) = route_from(c) {
+                                routes.push(r);
+                            }
+                        }
+                    }
+                    _ => {
+                        if let Some(r) = route_from(item) {
+                            routes.push(r);
+                        }
+                    }
+                }
+            }
+        }
+        routes.dedup_by(|a, b| a.kind == b.kind && a.value == b.value);
+        out.push(Disclosure {
+            host,
+            owner: first_str(&obj, &["owner", "organization", "organisation"]).map(str::to_string),
+            status: first_str(&obj, &["status"]).map(str::to_string),
+            routes,
+            raw: Value::Object(obj.clone()),
+        });
+    }
+    (out, errors)
+}
+
+/// Join scanned hosts to disclosures: each host takes the disclosure with the longest domain it
+/// falls under, so `www.mozilla.org` takes the `mozilla.org` line. A host no line covers gets
+/// `disclosure: None`. Order follows `hosts`.
+///
+/// O(hosts × disclosures) time, O(hosts) space; the unit is one host.
+pub fn join(hosts: &[String], disclosures: &[Disclosure]) -> Vec<Contact> {
+    hosts
+        .iter()
+        .map(|h| {
+            let key = host_key(h);
+            let best = disclosures
+                .iter()
+                .filter(|d| under(&key, &d.host))
+                .max_by_key(|d| d.host.len());
+            Contact {
+                host: h.clone(),
+                disclosure: best.cloned(),
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const LINES: &str = concat!(
+        "{\"domain\":\"mozilla.org\",\"owner\":\"Mozilla\",\"status\":\"complete\",\"routes\":[",
+        "{\"route_class\":\"first_party\",\"type\":\"security_txt\",\"value\":\"https://www.mozilla.org/.well-known/security.txt\",\"confidence\":\"high\"},",
+        "{\"route_class\":\"first_party\",\"type\":\"email\",\"value\":\"security@mozilla.org\"}]}\n",
+        "{\"input\":\"github.com\",\"organization\":\"GitHub\",\"status\":\"complete\",\"contacts\":[{\"type\":\"url\",\"value\":\"https://hackerone.com/github\"}]}\n",
+        "{\"host\":\"CloudFlare.com:443\",\"owner\":\"CloudFlare\",\"contactGroups\":[{\"entity\":\"CloudFlare\",\"contacts\":[{\"routeClass\":\"authorized_agent\",\"type\":\"url\",\"value\":\"https://hackerone.com/cloudflare/reports/new\"}]}]}\n",
+        "{\"status\":\"not_found\",\"routes\":[]}\n",
+        "not json\n\n"
+    );
+
+    #[test]
+    fn parses_the_contract_shape_and_its_spellings() {
+        let (found, errors) = parse_jsonl(LINES);
+        assert_eq!(errors.len(), 2, "{errors:?}");
+        assert!(errors[0].contains("line 4") && errors[0].contains("no domain"));
+        assert!(errors[1].contains("line 5") && errors[1].contains("not JSON"));
+        let hosts: Vec<&str> = found.iter().map(|d| d.host.as_str()).collect();
+        assert_eq!(hosts, ["mozilla.org", "github.com", "cloudflare.com"]);
+        let moz = &found[0];
+        assert_eq!(moz.owner.as_deref(), Some("Mozilla"));
+        assert_eq!(moz.status.as_deref(), Some("complete"));
+        assert_eq!(moz.routes.len(), 2);
+        assert_eq!(moz.routes[1].kind.as_deref(), Some("email"));
+        assert_eq!(moz.routes[1].route_class, Some("first_party".into()));
+        assert_eq!(moz.raw["domain"], "mozilla.org");
+        assert_eq!(found[1].routes[0].value, "https://hackerone.com/github");
+        assert_eq!(
+            found[2].routes[0].route_class.as_deref(),
+            Some("authorized_agent")
+        );
+    }
+
+    #[test]
+    fn dedups_repeated_routes() {
+        let (found, _) = parse_jsonl(
+            &json!({"domain":"a.example","routes":[{"type":"email","value":"x@a.example"},{"type":"email","value":"x@a.example"}]})
+                .to_string(),
+        );
+        assert_eq!(found[0].routes.len(), 1);
+    }
+
+    #[test]
+    fn under_is_a_label_boundary() {
+        assert!(under("www.mozilla.org", "mozilla.org"));
+        assert!(under("mozilla.org", "mozilla.org"));
+        assert!(!under("notmozilla.org", "mozilla.org"));
+        assert!(!under("mozilla.org.evil.test", "mozilla.org"));
+        assert!(!under("a.b", ""));
+    }
+
+    #[test]
+    fn join_takes_the_longest_covering_domain_and_leaves_the_rest_empty() {
+        let (found, _) = parse_jsonl(LINES);
+        let hosts: Vec<String> = ["WWW.Mozilla.Org", "shop.example.test", "a.b.mozilla.org"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let joined = join(&hosts, &found);
+        assert_eq!(joined[0].host, "WWW.Mozilla.Org");
+        assert_eq!(
+            joined[0].disclosure.as_ref().map(|d| d.host.as_str()),
+            Some("mozilla.org")
+        );
+        assert!(joined[1].disclosure.is_none());
+        assert_eq!(
+            joined[2]
+                .disclosure
+                .as_ref()
+                .and_then(|d| d.owner.as_deref()),
+            Some("Mozilla")
+        );
+        let v = serde_json::to_value(&joined[1]).unwrap();
+        assert!(v.get("disclosure").is_none(), "{v}");
+    }
+
+    #[test]
+    fn host_key_strips_url_port_and_dot() {
+        assert_eq!(host_key("https://Example.COM:8443/a?b#c"), "example.com");
+        assert_eq!(host_key("example.com."), "example.com");
+        assert_eq!(host_key("[::1]:443"), "[::1");
+    }
+}

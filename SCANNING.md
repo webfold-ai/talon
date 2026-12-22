@@ -159,6 +159,7 @@ response headers, set-cookie list, content-type, body (bounded), source}`.
 --today <YYYY-MM-DD>  override the date used for baseline expiry
 --max-body-bytes <N>  body bytes kept per record (default 2097152)
 --max-input-bytes <N> bytes read per input, after decompression (default 1073741824)
+--disclosure-contacts <FILE> JSON Lines from the disclosure-lookup CLI, joined to the scanned hosts
 --rules <DIR>         extra YARA/semgrep rules, matched against response bodies
 --no-builtin          skip the built-in web pack (use only --rules)
 --list-web-rules      print the built-in rule ids and exit
@@ -168,6 +169,14 @@ response headers, set-cookie list, content-type, body (bounded), source}`.
 Web-only flags without `--web` are rejected rather than ignored. User rules from `--rules` are
 lifted with `lift_yara`/`lift_semgrep` exactly as in the source-tree mode and run over each
 response body; their findings have `severity: null` (a `SecRule` has none) and always gate.
+
+`--disclosure-contacts` takes the JSON Lines output of the disclosure-lookup CLI (one object per
+host: `domain`, `owner`, `status`, `routes` with `route_class`, `type`, `value`, `confidence`)
+and joins each scanned host to the line with the longest domain covering it (`www.mozilla.org`
+takes the `mozilla.org` line). The result is a `disclosure_contacts` section in `--format json`:
+per host, the owner, status and routes, or nothing when no line covers it, which means "no
+lookup on record", not "no program". talon reads the file and runs no lookup itself. Bad lines
+are warnings on stderr; an unreadable file is exit 2.
 
 ### Rule pack
 

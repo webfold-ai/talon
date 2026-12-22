@@ -69,6 +69,11 @@ WEB MODE (passive; never sends traffic or exploit payloads):
     --today <YYYY-MM-DD>  Override today's date for baseline expiry (reproducible CI)
     --max-body-bytes <N>  Body bytes kept per record (default 2097152)
     --max-input-bytes <N> Bytes read per input after decompression (default 1073741824)
+    --disclosure-contacts <FILE>
+                          JSON Lines from the disclosure-lookup CLI (item 780), one object per
+                          host (domain, owner, status, routes). Joined to the scanned hosts and
+                          written as a `disclosure_contacts` section in --format json. talon reads
+                          the file; it runs no lookup and sends nothing.
     --list-web-rules      Print the built-in web rule ids and exit
     --print-web-catalogue Print the generated rule catalogue (Markdown) and exit
 
@@ -199,6 +204,7 @@ struct WebFlags {
     max_input_bytes: u64,
     list_rules: bool,
     print_catalogue: bool,
+    disclosure_contacts: Option<PathBuf>,
 }
 
 impl Default for WebFlags {
@@ -217,6 +223,7 @@ impl Default for WebFlags {
             max_input_bytes: DEFAULT_MAX_INPUT_BYTES,
             list_rules: false,
             print_catalogue: false,
+            disclosure_contacts: None,
         }
     }
 }
@@ -324,6 +331,13 @@ fn parse_args() -> Result<Option<Opts>> {
                     .context("--max-input-bytes must be a positive integer")?;
                 opts.web.used_without_web = true;
             }
+            "--disclosure-contacts" => {
+                opts.web.disclosure_contacts = Some(PathBuf::from(value!(
+                    "--disclosure-contacts",
+                    "a FILE argument"
+                )));
+                opts.web.used_without_web = true;
+            }
             "--list-web-rules" => opts.web.list_rules = true,
             "--print-web-catalogue" => opts.web.print_catalogue = true,
             other if !other.starts_with('-') => opts.paths.push(PathBuf::from(other)),
@@ -335,7 +349,7 @@ fn parse_args() -> Result<Option<Opts>> {
         return Ok(Some(opts));
     }
     if opts.web.used_without_web && !opts.web.enabled {
-        bail!("--input, --base-url, --format, --output, --baseline, --fail-on, --today and --max-*-bytes (web) options require --web");
+        bail!("--input, --base-url, --format, --output, --baseline, --fail-on, --today, --max-*-bytes and --disclosure-contacts (web) options require --web");
     }
     if opts.paths.is_empty() {
         bail!("missing required <PATH> argument");
@@ -635,6 +649,7 @@ fn run_web(opts: &Opts) -> Result<i32> {
         },
         use_builtin: opts.use_builtin,
         custom_rules: custom,
+        disclosure_contacts: opts.web.disclosure_contacts.clone(),
     })?;
     match &opts.web.output {
         Some(p) => fs::write(p, &result.report)
