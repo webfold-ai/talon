@@ -13,3 +13,7 @@
   output of webfold's `WarcWriter` / `WarcWriterV2` (`src/warc/mod.rs`, copied verbatim into a
   scratch crate with a stub `fetch` module and driven with three fixed pages dated 2026-10-09).
   `webfold-v2.warc.gz` deliberately has no `.cdx`, which exercises the "status unknown" path.
+* `disclosure-lookup.jsonl` is a frozen stand-in for the disclosure-lookup CLI's output (item
+  780's contract: `domain`, `owner`, `status`, `routes` with `route_class`, `type`, `value`,
+  `confidence`), read by `tests/web_scan_cli.rs`. Written for the tests; the contact values are
+  the programs' published disclosure routes. No lookup was made to produce it.

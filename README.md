@@ -18,8 +18,8 @@ Vet untrusted agent skills, repositories and payloads before you run them. talon
 |---|---|---|
 | Library `talon` | `src/lib.rs` | `lift`, `detect`, `hit` and `fires` over one `SecRule` form; OBSERVE (`observe_binaries`), ENFORCE (`drop_rule`, `kill_cmd`), EDR (`edr_pass`), COMPLY (`parse_controls`, `parse_policy`, `eval_compliance`, `control_status`), SEAL (`seal`, `unseal`), LAW (`load_byte_law`, `frictionless`, `normalize`, `load_grammar`), LINT (`parse_lint_rules`, `lint_path`), SCA (`scan_sbom`), the local store (`SecDb`, `kv_set`, `kv_replay`) and STIX output (`findings_to_stix`). |
 | Windows event logs | `src/evtx.rs`, `src/sigma_rule.rs` | `parse_evtx` decodes a `.evtx` file into records (field/value pairs plus rendered text); `parse_sigma_rule` and `SigmaRule::fires` match a Sigma rule's selections and boolean condition over those fields. |
-| Web scanner (passive) | `src/web/` | HAR 1.2, WARC and saved-HTML adapters, a 53-rule pack with native predicates and lifted YARA/ZAP lists, a baseline with per-entry expiry, and JSONL/JSON/SARIF/JUnit reports. It sends no requests. |
-| `talon-scan` | `src/bin/talon-scan.rs` | The CLI over the tree scanner and the web scanner, with `--rules`, `--no-builtin`, `--max-bytes`, `--baseline`, `--fail-on` and `--today`. |
+| Web scanner (passive) | `src/web/` | HAR 1.2, WARC and saved-HTML adapters, a 53-rule pack with native predicates and lifted YARA/ZAP lists, a baseline with per-entry expiry, JSONL/JSON/SARIF/JUnit reports, and a disclosure-contact join over the disclosure-lookup CLI's output. It sends no requests. |
+| `talon-scan` | `src/bin/talon-scan.rs` | The CLI over the tree scanner and the web scanner, with `--rules`, `--no-builtin`, `--max-bytes`, `--baseline`, `--fail-on`, `--today` and `--disclosure-contacts`. |
 | `skill-scan` | `src/bin/skill-scan.rs` | Static quality and security gate for agent skill directories; JSON Lines or `--text`, `--overlap-threshold`, `--fail-on`. |
 | `talon` (feature `mail`) | `src/bin/talon.rs` | Mail-security adapter: `serve-pmg` SMTP filter, the four corpora, the quarantine store, and `talon sec` for the library's faces from a shell. |
 
@@ -79,6 +79,8 @@ JSON Lines on stdout, one object per finding, worst-first; a summary line on std
 ```
 
 After the expiry date the entry stops suppressing and the finding gates again; `--today` pins the date so a CI run is reproducible. Suppressed findings stay in the report (under `suppressed` in JSON, as externally suppressed SARIF results, as skipped JUnit cases).
+
+`--disclosure-contacts <file>` joins the scanned hosts to the disclosure-lookup CLI's output (one JSON object per host: the owner, status and reporting routes) and adds a `disclosure_contacts` section to the JSON report, so a finding comes with where it is reported. talon reads that file and runs no lookup itself; a host no line covers shows no contact, which means nothing is on record, not that no program exists.
 
 ## Built-in rules
 

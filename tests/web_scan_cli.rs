@@ -700,3 +700,155 @@ fn plain_directory_scan_mode_is_unchanged() {
     );
     fs::remove_dir_all(&d).ok();
 }
+
+// --- disclosure contacts (item 777 slice 1; the lookup engine is item 780's CLI) ---
+
+/// The frozen output of the disclosure-lookup CLI in its stated contract shape: `domain`,
+/// `owner`, `status`, `routes[]` with `route_class`, `type`, `value`, `confidence`.
+const LOOKUP_JSONL: &str = include_str!("fixtures/web/disclosure-lookup.jsonl");
+
+/// A HAR with three clean pages on three hosts: two the lookup output covers (one by a parent
+/// domain), one it does not.
+fn three_host_har() -> Value {
+    let page = "<html><head><title>ok</title></head><body><p>ok</p></body></html>";
+    let entry = |url: &str| {
+        json!({"request": {"method": "GET", "url": url, "headers": []},
+               "response": {"status": 200, "headers": [{"name": "Content-Type", "value": "text/html"}],
+                            "content": {"size": page.len(), "mimeType": "text/html", "text": page}}})
+    };
+    json!({"log": {"version": "1.2", "creator": {"name": "test", "version": "1"}, "entries": [
+        entry("https://www.mozilla.org/en-US/"),
+        entry("https://api.github.com/repos"),
+        entry("https://shop.example.test/")
+    ]}})
+}
+
+#[test]
+fn disclosure_contacts_join_the_lookup_cli_output_to_the_scanned_hosts() {
+    let d = tempdir("disclosure");
+    let har = write(&d, "hosts.har", &three_host_har().to_string());
+    let jsonl = write(&d, "lookup.jsonl", LOOKUP_JSONL);
+    let o = run(&[
+        "--web",
+        har.to_str().unwrap(),
+        "--input",
+        "har",
+        "--format",
+        "json",
+        "--disclosure-contacts",
+        jsonl.to_str().unwrap(),
+    ]);
+    assert_ne!(o.status.code(), Some(2), "{}", stderr(&o));
+    let doc: Value = serde_json::from_str(&stdout(&o)).unwrap();
+    let contacts = doc["disclosure_contacts"]
+        .as_array()
+        .expect("disclosure_contacts section");
+    assert_eq!(contacts.len(), 3, "{contacts:?}");
+    let by_host = |h: &str| contacts.iter().find(|c| c["host"] == h).unwrap().clone();
+    let moz = by_host("www.mozilla.org");
+    assert_eq!(moz["disclosure"]["host"], "mozilla.org");
+    assert_eq!(moz["disclosure"]["owner"], "Mozilla");
+    assert_eq!(moz["disclosure"]["status"], "complete");
+    let routes = moz["disclosure"]["routes"].as_array().unwrap();
+    assert_eq!(routes.len(), 2);
+    assert_eq!(routes[0]["route_class"], "first_party");
+    assert_eq!(routes[0]["type"], "security_txt");
+    assert_eq!(routes[1]["value"], "security@mozilla.org");
+    let gh = by_host("api.github.com");
+    assert_eq!(gh["disclosure"]["owner"], "GitHub");
+    assert_eq!(
+        gh["disclosure"]["routes"][0]["value"],
+        "https://hackerone.com/github"
+    );
+    let shop = by_host("shop.example.test");
+    assert!(shop.get("disclosure").is_none(), "{shop}");
+    assert!(
+        stderr(&o).contains(
+            "disclosure contacts: 3 host(s), 2 matched, 1 without a lookup, 0 bad line(s)"
+        ),
+        "{}",
+        stderr(&o)
+    );
+    fs::remove_dir_all(&d).ok();
+}
+
+#[test]
+fn disclosure_contacts_are_off_unless_named_and_bad_lines_are_warnings() {
+    let d = tempdir("disclosure-off");
+    let har = write(&d, "hosts.har", &three_host_har().to_string());
+    // default: no section at all
+    let o = run(&[
+        "--web",
+        har.to_str().unwrap(),
+        "--input",
+        "har",
+        "--format",
+        "json",
+    ]);
+    let doc: Value = serde_json::from_str(&stdout(&o)).unwrap();
+    assert!(doc.get("disclosure_contacts").is_none(), "{doc}");
+    // web-only: the flag without --web is rejected rather than silently ignored
+    let bad = write(
+        &d,
+        "bad.jsonl",
+        "{\"domain\":\"mozilla.org\",\"owner\":\"Mozilla\"}\nnot json\n{\"status\":\"not_found\"}\n",
+    );
+    let o = run(&["--disclosure-contacts", bad.to_str().unwrap()]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(stderr(&o).contains("require --web"), "{}", stderr(&o));
+    // a bad line is a warning, never a failed run, and the good line still joins
+    let o = run(&[
+        "--web",
+        har.to_str().unwrap(),
+        "--input",
+        "har",
+        "--format",
+        "json",
+        "--disclosure-contacts",
+        bad.to_str().unwrap(),
+    ]);
+    assert_ne!(o.status.code(), Some(2), "{}", stderr(&o));
+    assert!(stderr(&o).contains("2 bad line(s)"), "{}", stderr(&o));
+    assert!(stderr(&o).contains("line 2: not JSON"), "{}", stderr(&o));
+    assert!(stderr(&o).contains("line 3: no domain"), "{}", stderr(&o));
+    let doc: Value = serde_json::from_str(&stdout(&o)).unwrap();
+    let moz = doc["disclosure_contacts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["host"] == "www.mozilla.org")
+        .unwrap();
+    assert_eq!(moz["disclosure"]["owner"], "Mozilla");
+    assert!(moz["disclosure"].get("routes").is_some());
+    // the default JSONL format has no slot for the section and says so
+    let o = run(&[
+        "--web",
+        har.to_str().unwrap(),
+        "--input",
+        "har",
+        "--disclosure-contacts",
+        bad.to_str().unwrap(),
+    ]);
+    assert!(
+        stderr(&o).contains("disclosure contacts render in --format json only"),
+        "{}",
+        stderr(&o)
+    );
+    // an unreadable file is a usage error (exit 2), like an unreadable baseline
+    let missing = d.join("missing.jsonl");
+    let o = run(&[
+        "--web",
+        har.to_str().unwrap(),
+        "--input",
+        "har",
+        "--disclosure-contacts",
+        missing.to_str().unwrap(),
+    ]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(
+        stderr(&o).contains("reading disclosure contacts"),
+        "{}",
+        stderr(&o)
+    );
+    fs::remove_dir_all(&d).ok();
+}

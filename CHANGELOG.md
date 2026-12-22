@@ -1,4 +1,10 @@
 # Changelog
+## [Unreleased]
+
+### Added
+
+- **talon-scan --web:** `--disclosure-contacts <FILE>` joins the scanned hosts to the disclosure-lookup CLI's JSON Lines (owner, status, routes) and writes a `disclosure_contacts` section in the JSON report; talon runs no lookup itself (Orca item 777)
+
 ## [0.1.3] - 2026-12-20
 
 ### Refactor

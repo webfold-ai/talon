@@ -1,0 +1,4 @@
+{"domain":"mozilla.org","owner":"Mozilla","status":"complete","routes":[{"route_class":"first_party","type":"security_txt","value":"https://www.mozilla.org/.well-known/security.txt","confidence":"high"},{"route_class":"first_party","type":"email","value":"security@mozilla.org","confidence":"high"}]}
+{"domain":"github.com","owner":"GitHub","status":"complete","routes":[{"route_class":"authorized_agent","type":"url","value":"https://hackerone.com/github","confidence":"high"},{"route_class":"related_party","type":"email","value":"security@github.com","confidence":"medium"}]}
+{"domain":"cloudflare.com","owner":"CloudFlare","status":"partial","routes":[{"route_class":"authorized_agent","type":"url","value":"https://hackerone.com/cloudflare/reports/new","confidence":"medium"}]}
+{"domain":"no-program.example","owner":null,"status":"not_found","routes":[]}

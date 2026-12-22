@@ -48,6 +48,9 @@ pub struct ReportInput<'a> {
     pub records: usize,
     pub skipped: usize,
     pub truncated: usize,
+    /// The disclosure contact per scanned host ([`super::contact`]); `Some` adds the
+    /// `disclosure_contacts` section to the JSON document and nothing to the other formats.
+    pub contacts: Option<&'a [super::contact::Contact]>,
 }
 
 /// Does this finding fail the run under the `fail_on` threshold?
@@ -141,7 +144,7 @@ fn render_json(input: &ReportInput<'_>) -> String {
         .iter()
         .filter(|f| is_gating(f, input.fail_on))
         .count();
-    let doc = json!({
+    let mut doc = json!({
         "schema": "talon.web.report/1",
         "tool": {"name": "talon-scan", "version": env!("CARGO_PKG_VERSION")},
         "summary": {
@@ -159,6 +162,9 @@ fn render_json(input: &ReportInput<'_>) -> String {
         "suppressed": input.suppressed.iter().map(|(f, s)| finding_json(f, input.rules, Some(s))).collect::<Vec<_>>(),
         "warnings": input.warnings,
     });
+    if let Some(contacts) = input.contacts {
+        doc["disclosure_contacts"] = json!(contacts);
+    }
     let mut s = serde_json::to_string_pretty(&doc).unwrap_or_default();
     s.push('\n');
     s
@@ -440,6 +446,7 @@ mod tests {
             records: 1,
             skipped: 0,
             truncated: 0,
+            contacts: None,
         }))
         .unwrap();
         assert_eq!(doc["version"], "2.1.0");
@@ -498,6 +505,7 @@ mod tests {
             records: 1,
             skipped: 0,
             truncated: 0,
+            contacts: None,
         });
         assert!(xml.contains("failures=\"1\""), "{xml}");
         assert!(xml.contains("skipped=\"1\""));
