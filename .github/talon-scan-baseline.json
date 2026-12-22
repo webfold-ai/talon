@@ -135,6 +135,12 @@
     },
     {
       "rule": "darkweb-redact-bypass-onion",
+      "file": "*.github/talon-scan-baseline.json",
+      "expires": "2027-06-30",
+      "reason": "the baseline names the dark-web rule ids, which the onion rule text-matches; the entry suppresses only the baseline file itself"
+    },
+    {
+      "rule": "darkweb-redact-bypass-onion",
       "file": "*README.md",
       "expires": "2027-06-30",
       "reason": "pre-existing self-scan finding in the scanner's own source, rule or test corpus; re-review at the next release"
