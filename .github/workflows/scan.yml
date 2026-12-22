@@ -2,8 +2,8 @@ name: scan
 
 # Self-scan of the tree and a changed-files scan of each pull request, using the
 # repository's own action (action.yml) and publishing SARIF to code scanning.
-# The job names here are deliberately NOT "Rust checks": that is the required
-# status-check context of the default-branch ruleset and belongs to ci.yml alone.
+# The job names here are deliberately NOT "Rust checks": that name belongs to
+# ci.yml, and nothing is a required status check on main today (no ruleset).
 
 on:
   push:

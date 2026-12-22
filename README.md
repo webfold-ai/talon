@@ -94,7 +94,7 @@ steps:
   - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     with:
       fetch-depth: 0
-  - uses: webfold-ai/talon@v0.1.4
+  - uses: webfold-ai/talon@v0.2.0
     with:
       path: .
       rules: rules/darkweb
@@ -102,7 +102,7 @@ steps:
       baseline: .github/talon-scan-baseline.json
 ```
 
-`v0.1.4` is the first release that carries `action.yml`; caretaker's apply creates that tag after the merge that adds it (Orca items 530 and 556).
+`v0.2.0` is the first release that carries `action.yml`; caretaker's apply creates the tag.
 
 | Input | Default | Meaning |
 |---|---|---|
@@ -114,7 +114,7 @@ steps:
 | `sarif` | `talon.sarif` | Where the SARIF report is written. |
 | `today` | (none) | Pins the date used for baseline expiry. |
 | `category` | `talon` | The code-scanning category, so a self-scan and a PR scan do not overwrite each other. |
-| `talon-version` | `v0.1.4` | The tag installed when the action runs outside this repository. `v0.1.4` is the first release that carries this action; caretaker's apply creates it (Orca items 530 and 556). Inside this repository the checked-out tree is built instead. |
+| `talon-version` | `v0.2.0` | The tag installed when the action runs outside this repository. `v0.2.0` is the first release that carries this action; caretaker's apply creates it. Inside this repository the checked-out tree is built instead. |
 
 Inside this repository, `.github/workflows/scan.yml` uses it twice: a self-scan of the tree on push to `main` and a changed-files scan of each pull request. Neither job is named `Rust checks` (that name belongs to `ci.yml`; nothing is required on `main` today).
 

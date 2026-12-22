@@ -35,8 +35,9 @@ inputs:
     default: "high"
   baseline:
     description: >-
-      Optional baseline JSON file. Suppressed findings are still reported (SARIF
-      suppressions) but do not gate; entries expire.
+      Optional baseline JSON file. Suppressed findings do not gate, and they are
+      left out of the uploaded SARIF (code scanning does not honour external
+      suppressions); entries expire.
     required: false
     default: ""
   sarif:
@@ -55,11 +56,11 @@ inputs:
   talon-version:
     description: >-
       The talon release to install when the action runs outside the talon repository:
-      the tag form v<version>. v0.1.4 is the first release that carries this action;
-      caretaker's apply creates that tag after the merge that adds it (items 530 and
-      556). Ignored when the checked-out repository is talon itself.
+      the tag form v<version>. v0.2.0 is the first release that carries this action;
+      caretaker's apply creates the tag. Ignored when the checked-out repository is
+      talon itself.
     required: false
-    default: "v0.1.4"
+    default: "v0.2.0"
 
 outputs:
   sarif:
