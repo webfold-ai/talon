@@ -211,6 +211,7 @@ impl SecRule {
 ///   - `/…/` delimiters: the body is a regex, not a literal.
 /// A malformed regex never panics or matches everything — it simply never fires (same fail-closed
 /// direction as an empty pattern).
+///
 /// Lowercase a regex body for case-insensitive matching, leaving escape sequences alone
 /// (`\S` must stay `\S`: lowercasing it would turn "non-space" into "space").
 fn lower_regex(body: &str) -> String {
