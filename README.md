@@ -94,13 +94,15 @@ steps:
   - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     with:
       fetch-depth: 0
-  - uses: webfold-ai/talon@v0.1.3
+  - uses: webfold-ai/talon@v0.1.4
     with:
       path: .
       rules: rules/darkweb
       fail-on: high
       baseline: .github/talon-scan-baseline.json
 ```
+
+`v0.1.4` is the first release that carries `action.yml`; caretaker's apply creates that tag after the merge that adds it (Orca items 530 and 556).
 
 | Input | Default | Meaning |
 |---|---|---|
@@ -112,7 +114,7 @@ steps:
 | `sarif` | `talon.sarif` | Where the SARIF report is written. |
 | `today` | (none) | Pins the date used for baseline expiry. |
 | `category` | `talon` | The code-scanning category, so a self-scan and a PR scan do not overwrite each other. |
-| `talon-version` | `v0.1.3` | The tag installed when the action runs outside this repository (the `v<version>` form caretaker's apply produces). Inside this repository the checked-out tree is built instead. |
+| `talon-version` | `v0.1.4` | The tag installed when the action runs outside this repository. `v0.1.4` is the first release that carries this action; caretaker's apply creates it (Orca items 530 and 556). Inside this repository the checked-out tree is built instead. |
 
 Inside this repository, `.github/workflows/scan.yml` uses it twice: a self-scan of the tree on push to `main` and a changed-files scan of each pull request. Neither job is the required `Rust checks` status-check context.
 
@@ -209,7 +211,7 @@ cargo test --features mail --bin talon   # 8 passed
 ## Known gaps
 
 - **Regex matching is still a subset** (see Boundaries): no backreferences or quantified groups, so a rule using them never fires.
-- **The action's release-asset path is untested until assets exist.** Outside this repository the action installs `talon-scan` from the `v<version>` tag (caretaker's apply produces the tag and, later, release assets); no release asset is published yet, so the download branch has nothing to fetch.
+- **The action has no prebuilt release asset.** Outside this repository it builds `talon-scan` from the `v<version>` tag (caretaker's apply produces the tag). When a release asset is published, the action must verify it (a checksum against a pinned value) before running it; until then there is nothing to download.
 - **Fixtures.** `tests/fixtures/` holds captured WARC/HAR/EVTX data and synthetic fixtures; review before publishing data from real systems (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## Contributing
