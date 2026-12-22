@@ -667,7 +667,7 @@ fn run() -> Result<i32> {
             gating,
             rules.len(),
         ),
-        Format::Sarif => render_tree_sarif(&active, &suppressed),
+        Format::Sarif => render_tree_sarif(&active),
         Format::Junit => unreachable!("rejected above"),
     };
     match &opts.tree.output {
@@ -990,16 +990,17 @@ fn sarif_uri(path: &str) -> String {
         .map_or_else(|| s.clone(), |x| x.to_string())
 }
 
-fn render_tree_sarif(
-    active: &[OwnedFinding],
-    suppressed: &[(OwnedFinding, TreeSuppression)],
-) -> String {
+/// SARIF for code scanning: only the ACTIVE findings.
+///
+/// Code scanning does not honour SARIF external suppressions: every suppressed
+/// result it receives becomes an open alert, and the check run then goes red on a
+/// pull request that touches a line a baselined finding sits on. The suppressed
+/// findings stay in the JSON/JSONL report instead, so the baseline keeps its
+/// "suppress without hiding" meaning without publishing alerts nobody intends.
+fn render_tree_sarif(active: &[OwnedFinding]) -> String {
     let mut levels: std::collections::BTreeMap<&str, Option<Severity>> =
         std::collections::BTreeMap::new();
     for f in active {
-        levels.insert(f.rule.as_str(), f.severity);
-    }
-    for (f, _) in suppressed {
         levels.insert(f.rule.as_str(), f.severity);
     }
     let rules: Vec<serde_json::Value> = levels
@@ -1015,30 +1016,24 @@ fn render_tree_sarif(
         .collect();
     let index: std::collections::BTreeMap<&str, usize> =
         levels.keys().enumerate().map(|(i, n)| (*n, i)).collect();
-    let result = |f: &OwnedFinding, suppression: Option<&TreeSuppression>| {
-        let mut v = json!({
-            "ruleId": f.rule,
-            "ruleIndex": index.get(f.rule.as_str()).copied().unwrap_or(0),
-            "level": f.sarif_level(),
-            "message": {"text": format!("{} fired on {} ({} matched pattern(s))", f.rule, sarif_uri(&f.file), f.patterns.len())},
-            "locations": [{
-                "physicalLocation": {
-                    "artifactLocation": {"uri": sarif_uri(&f.file)},
-                    "region": {"startLine": f.line, "startColumn": f.column},
-                }
-            }],
-            "properties": {"severity": f.severity.map(Severity::as_str), "patterns": f.patterns},
-        });
-        if let (Some(obj), Some(s)) = (v.as_object_mut(), suppression) {
-            obj.insert(
-                "suppressions".to_string(),
-                json!([{"kind": "external", "status": "accepted", "justification": s.reason}]),
-            );
-        }
-        v
-    };
-    let mut results: Vec<serde_json::Value> = active.iter().map(|f| result(f, None)).collect();
-    results.extend(suppressed.iter().map(|(f, s)| result(f, Some(s))));
+    let results: Vec<serde_json::Value> = active
+        .iter()
+        .map(|f| {
+            json!({
+                "ruleId": f.rule,
+                "ruleIndex": index.get(f.rule.as_str()).copied().unwrap_or(0),
+                "level": f.sarif_level(),
+                "message": {"text": format!("{} fired on {} ({} matched pattern(s))", f.rule, sarif_uri(&f.file), f.patterns.len())},
+                "locations": [{
+                    "physicalLocation": {
+                        "artifactLocation": {"uri": sarif_uri(&f.file)},
+                        "region": {"startLine": f.line, "startColumn": f.column},
+                    }
+                }],
+                "properties": {"severity": f.severity.map(Severity::as_str), "patterns": f.patterns},
+            })
+        })
+        .collect();
     let doc = json!({
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",

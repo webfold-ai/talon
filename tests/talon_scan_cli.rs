@@ -520,6 +520,72 @@ fn baseline_suppresses_without_hiding_and_fail_on_gates() {
 }
 
 #[test]
+fn a_baselined_finding_is_absent_from_the_sarif_uploaded_to_code_scanning() {
+    let dir = tempdir("sarif-baseline");
+    write(&dir, "env.py", "import os\nos.environ.items()\n");
+    let baseline = dir.join("baseline.json");
+    fs::write(
+        &baseline,
+        r#"{"version":1,"suppressions":[{"rule":"env-secret-harvesting","file":"*env.py","expires":"2099-12-31","reason":"accepted test fixture"}]}"#,
+    )
+    .unwrap();
+
+    // Code scanning does not honour SARIF external suppressions, so a suppressed result in
+    // the uploaded SARIF becomes an open alert. The upload carries the active findings only.
+    let sarif = dir.join("talon.sarif");
+    let out = Command::new(bin())
+        .arg(&dir)
+        .arg("--baseline")
+        .arg(&baseline)
+        .arg("--today")
+        .arg("2026-12-22")
+        .arg("--format")
+        .arg("sarif")
+        .arg("--output")
+        .arg(&sarif)
+        .output()
+        .expect("run talon-scan");
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "the only finding is baselined: stderr {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let doc: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&sarif).expect("sarif written"))
+            .expect("valid JSON");
+    let results = doc["runs"][0]["results"].as_array().expect("results array");
+    assert!(
+        results.is_empty(),
+        "a baselined finding must not reach code scanning: {results:#?}"
+    );
+
+    // The same finding stays in the JSON report, under `suppressed`.
+    let out = Command::new(bin())
+        .arg(&dir)
+        .arg("--baseline")
+        .arg(&baseline)
+        .arg("--today")
+        .arg("2026-12-22")
+        .arg("--format")
+        .arg("json")
+        .output()
+        .expect("run talon-scan");
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("json report");
+    assert_eq!(doc["summary"]["suppressed"], 1, "{doc:#?}");
+    assert!(
+        doc["suppressed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["finding"]["rule"] == "env-secret-harvesting"),
+        "the suppressed finding is still reported in JSON: {doc:#?}"
+    );
+
+    fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn fail_on_threshold_controls_the_exit_code() {
     let dir = tempdir("threshold");
     write(&dir, "env.py", "import os\nos.environ.items()\n"); // medium: env-secret-harvesting

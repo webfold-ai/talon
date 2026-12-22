@@ -78,7 +78,7 @@ JSON Lines on stdout, one object per finding, worst-first; a summary line on std
 {"version":1,"suppressions":[{"rule":"SS-WEB-SECRET-009","url":"https://shop.example.test/*","expires":"2026-12-31","reason":"fixture key"}]}
 ```
 
-After the expiry date the entry stops suppressing and the finding gates again; `--today` pins the date so a CI run is reproducible. Suppressed findings stay in the report (under `suppressed` in JSON, as externally suppressed SARIF results, as skipped JUnit cases).
+After the expiry date the entry stops suppressing and the finding gates again; `--today` pins the date so a CI run is reproducible. Suppressed findings stay in the report (under `suppressed` in JSON, marked `suppressed` in JSONL, as skipped JUnit cases), but not in the SARIF uploaded to code scanning: that carries only the active findings, so a baselined finding is not an open code-scanning alert.
 
 `--disclosure-contacts <file>` joins the scanned hosts to the disclosure-lookup CLI's output (one JSON object per host: the owner, status and reporting routes) and adds a `disclosure_contacts` section to the JSON report, so a finding comes with where it is reported. talon reads that file and runs no lookup itself; a host no line covers shows no contact, which means nothing is on record, not that no program exists. A line that is not UTF-8 is a warning carrying its line number, never a failed read.
 
