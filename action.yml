@@ -48,6 +48,10 @@ inputs:
       Optional YYYY-MM-DD date pinning baseline expiry, so a run is reproducible.
     required: false
     default: ""
+  category:
+    description: The code-scanning category, so two runs (a self-scan and a PR scan) do not overwrite each other.
+    required: false
+    default: "talon"
   talon-version:
     description: >-
       The talon release to install when the action runs outside the talon repository:
@@ -160,4 +164,4 @@ runs:
       uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         sarif_file: ${{ inputs.sarif }}
-        category: talon
+        category: ${{ inputs.category }}

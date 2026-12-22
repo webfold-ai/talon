@@ -38,6 +38,7 @@ jobs:
           fail-on: high
           baseline: .github/talon-scan-baseline.json
           sarif: talon-self.sarif
+          category: talon-self
 
   changed-files:
     name: talon changed-files scan
@@ -63,3 +64,4 @@ jobs:
           fail-on: high
           baseline: .github/talon-scan-baseline.json
           sarif: talon-pr.sarif
+          category: talon-pr
