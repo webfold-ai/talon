@@ -82,6 +82,40 @@ After the expiry date the entry stops suppressing and the finding gates again; `
 
 `--disclosure-contacts <file>` joins the scanned hosts to the disclosure-lookup CLI's output (one JSON object per host: the owner, status and reporting routes) and adds a `disclosure_contacts` section to the JSON report, so a finding comes with where it is reported. talon reads that file and runs no lookup itself; a host no line covers shows no contact, which means nothing is on record, not that no program exists. A line that is not UTF-8 is a warning carrying its line number, never a failed read.
 
+### Tree scanning in CI: the GitHub Action
+
+`action.yml` at the repository root is a composite action: it obtains `talon-scan`, scans a directory or a pull request's changed files, writes SARIF 2.1.0 and uploads it to GitHub code scanning. A workflow in another repository:
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+steps:
+  - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    with:
+      fetch-depth: 0
+  - uses: webfold-ai/talon@v0.1.3
+    with:
+      path: .
+      rules: rules/darkweb
+      fail-on: high
+      baseline: .github/talon-scan-baseline.json
+```
+
+| Input | Default | Meaning |
+|---|---|---|
+| `path` | `.` | Directory or file to scan (ignored when `changed-files` is true). |
+| `changed-files` | `false` | `true` scans only the pull request's changed files: the base/head SHAs from the event payload, else a `git diff` against the base branch. |
+| `rules` | `rules/darkweb` | Rule directory loaded on top of the built-ins. |
+| `fail-on` | `high` | Lowest severity that fails the job (`info`…`critical`, or `none`). |
+| `baseline` | (none) | Baseline JSON; suppressed findings are still reported, but do not gate, until their entry expires. |
+| `sarif` | `talon.sarif` | Where the SARIF report is written. |
+| `today` | (none) | Pins the date used for baseline expiry. |
+| `talon-version` | `v0.1.3` | The tag installed when the action runs outside this repository (the `v<version>` form caretaker's apply produces). Inside this repository the checked-out tree is built instead. |
+
+Inside this repository, `.github/workflows/scan.yml` uses it twice: a self-scan of the tree on push to `main` and a changed-files scan of each pull request. Neither job is the required `Rust checks` status-check context.
+
+
 ## Built-in rules
 
 **8 tree rules** (`builtin_rules()` in `src/bin/talon-scan.rs`): `ssh-private-key-exfil` (critical), `cloud-credential-harvesting` (high), `reverse-shell` (critical), `pipe-to-shell-dropper` (high), `dns-exfiltration` (high), `obfuscated-exec` (high), `prompt-injection-marker` (medium), `env-secret-harvesting` (medium).
@@ -103,7 +137,7 @@ The figures for foxguard come from its README at a clone of `0sec-labs/0security
 | EVTX | yes: `parse_evtx` to fields and rendered text, feeding Sigma matching | no |
 | Mail | yes: `serve-pmg` SMTP filter, four corpora, quarantine store and admin REST | no |
 | Output formats | JSON Lines (tree); JSONL, JSON, SARIF 2.1.0, JUnit (web) | terminal, JSON, SARIF, CycloneDX 1.6 CBOM, Semgrep-compatible JSON |
-| CI gating | `--fail-on` and `--baseline` with per-entry expiry (`--today` to pin) | diff mode against a branch and a baseline file |
+| CI gating | `--fail-on` and `--baseline` with per-entry expiry (`--today` to pin), plus the `action.yml` composite action that publishes SARIF to code scanning | diff mode against a branch and a baseline file |
 | Built-in rule languages | YARA, Sigma, Semgrep and ZAP list lifters, with rule packs as data (8 tree, 53 web, 25 dark-web) | 200+ native rules across 13 source languages, plus a Semgrep bridge |
 | Lifting a real corpus | foxguard's 27 YAML rule files lift to 30 rules, 18 of which match; the Semgrep `python/lang/security` subset lifts 93 rules from 90 of 91 files, 83 matching | it is the corpus owner |
 
@@ -154,29 +188,27 @@ The quarantine is a store, not a sandbox: nothing executes the message.
 ## Build and test
 
 ```sh
-cargo build --release --bins
-cargo build --release --features mail --bin talon
-cargo test --lib                                                    # 166 passed, 5 ignored
-cargo test --test web_rules --test web_scan_cli --test talon_scan_cli   # 10 + 14 + 8 passed
-cargo test --features mail --bin talon                               # 8 passed
+cargo build --locked --bins
+cargo build --locked --features mail --bin talon
+cargo test --locked --all-targets        # lib 177 passed, 5 ignored; 53 integration tests
+cargo test --features mail --bin talon   # 8 passed
 ```
 
-`cargo build --locked` fails today: a `Cargo.lock` is committed, but it is stale against the pinned git revisions, so cargo reports `cannot update the lock file ... because --locked was passed` (exit 101). The CI workflow runs `--locked`, so read [Status and known gaps](#known-gaps) before treating a red CI run as your change. `cargo test --test darkweb_rule_pack` reports 3 failures and `cargo test --test skill_scan_cli` 1 failure, both listed there.
+`Cargo.lock` is committed and `--locked` builds and tests pass; the git dependencies are pinned to published tags (`apeiron` v0.2.0, `wirefold` v0.2.1, `modelfold` v0.1.2, `verdict` v0.1.1), never a revision or a branch. CI (`.github/workflows/ci.yml`) runs the same `--locked` commands over every target, and `.github/workflows/scan.yml` scans the tree with the action below.
 
 ## Boundaries
 
 - **Rule subsets.** Each dialect lifts a documented subset, not the whole language. Unsupported constructs are skipped rather than approximated.
 - **Sigma needs structured fields.** A Sigma rule matches `(field, value)` pairs from a parsed event (an EVTX record or a log line you mapped); on a raw source file it has nothing to match.
 - **The web scanner is passive and per-response.** It reads one captured exchange at a time, sees static markup only, and can check headers only when the capture carries them (a HAR does; saved HTML and webfold WARCs do not). Secrets are found by pattern and entropy with no liveness check: it never contacts a provider, so a hit can be a public-by-design key and a real credential in an unusual format can be missed.
-- **Regexes are a subset.** The matching engine (`apeiron::map::hashtrinity::tregex`) has no group or backreference support, so a complex regex can silently never match.
+- **Regexes are a subset.** The matching engine (`apeiron::map::hashtrinity::tregex`) supports literals, character classes, `.`, `\b`, the `\d \w \s` shorthands and alternation groups, but not backreferences or quantified groups (`(ab)+`), so such a regex never matches and its rule never fires.
 - **No taint analysis.** talon decides whether a rule's anchors appear; it does not follow data from source to sink. A Semgrep taint rule lifts as an OR of its anchors and fires on a sink alone (measured: a file with only `_testcapi.run_in_subinterp(x, 0)` fires `dangerous-testcapi-run-in-subinterp`). For vulnerabilities in your own code, use a SAST tool with taint tracking (Semgrep, CodeQL, or foxguard).
 - **No sandbox and no exploitation.** Every scanner reads bytes and reports; nothing executes the scanned content, and the web scanner sends no requests.
 
 ## Known gaps
 
-- **`--locked` builds fail.** The committed `Cargo.lock` is stale against the pinned git dependency revisions (exit 101 above); the CI workflow uses `--locked`. Regenerating and committing the lock file is tracked as separate CI work.
-- **Four failing tests on `main`.** Three in `tests/darkweb_rule_pack.rs` (the regex engine has no group support) and one in `tests/skill_scan_cli.rs` (`near_duplicate_skills_are_reported`). CI runs the test targets that pass.
-- **Regex matching is a known gap** (see Boundaries); the rule-pack smoke job does not assert firings.
+- **Regex matching is still a subset** (see Boundaries): no backreferences or quantified groups, so a rule using them never fires.
+- **The action's release-asset path is untested until assets exist.** Outside this repository the action installs `talon-scan` from the `v<version>` tag (caretaker's apply produces the tag and, later, release assets); no release asset is published yet, so the download branch has nothing to fetch.
 - **Fixtures.** `tests/fixtures/` holds captured WARC/HAR/EVTX data and synthetic fixtures; review before publishing data from real systems (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## Contributing
