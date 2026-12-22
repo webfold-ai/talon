@@ -119,6 +119,10 @@ steps:
 Inside this repository, `.github/workflows/scan.yml` uses it twice: a self-scan of the tree on push to `main` and a changed-files scan of each pull request. Neither job is the required `Rust checks` status-check context.
 
 
+### Skill scanning
+
+`skill-scan <dir>` reads each skill directory (`SKILL.md` plus its bundled files) and reports instruction overrides, risky commands and near-duplicate skills. The near-duplicate check compares two skills by Jaccard similarity over 3-word shingles of their name, description, body and bundled files; `--overlap-threshold` sets the floor and defaults to **0.45**. The reason for 0.45 rather than 0.60: two skills that are the same prose with a word added measure about 0.47, so a 0.60 floor reported nothing for exactly the near-duplicates the gate exists to surface. The default is pinned in `tests/skill_scan_cli.rs` (a 0.461 pair is reported, a 0.391 pair is not).
+
 ## Built-in rules
 
 **8 tree rules** (`builtin_rules()` in `src/bin/talon-scan.rs`): `ssh-private-key-exfil` (critical), `cloud-credential-harvesting` (high), `reverse-shell` (critical), `pipe-to-shell-dropper` (high), `dns-exfiltration` (high), `obfuscated-exec` (high), `prompt-injection-marker` (medium), `env-secret-harvesting` (medium).
