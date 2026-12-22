@@ -105,7 +105,7 @@ pub fn findings_to_stix(
 
     // Indicator per finding, dispatched by rule-name prefix.
     for (idx, (rule_name, matched_text)) in findings.iter().enumerate() {
-        let indicator_id = format!("{}-{:04}", &bundle_id, idx);
+        let indicator_id = format!("{}-{:04}", bundle_id, idx);
         let pattern = pattern_for(rule_name, matched_text);
         let indicator_type = indicator_type_for(rule_name);
         let label = vec![rule_name.clone()];

@@ -631,10 +631,8 @@ pub fn parse_clawhub_jsonl(line: &str) -> Result<ClawHubSkill, String> {
                         let path = str_field(item_fields, "path")?;
                         let bytes = if let Some(b64) = str_field(item_fields, "bytes_b64") {
                             base64_decode(&b64).unwrap_or_default()
-                        } else if let Some(raw) = str_field(item_fields, "bytes") {
-                            raw.into_bytes()
                         } else {
-                            return None;
+                            str_field(item_fields, "bytes")?.into_bytes()
                         };
                         Some((path, bytes))
                     } else {
@@ -690,10 +688,7 @@ fn base64_decode(s: &str) -> Option<Vec<u8>> {
         let c = if b == b'=' {
             continue;
         } else {
-            match CHARS.iter().position(|&x| x == b) {
-                Some(p) => p as u32,
-                None => return None,
-            }
+            CHARS.iter().position(|&x| x == b)? as u32
         };
         buf = (buf << 6) | c;
         bits += 6;
