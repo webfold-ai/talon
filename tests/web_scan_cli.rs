@@ -449,7 +449,7 @@ fn exit_codes_and_fail_on() {
         Some(2)
     );
     // web-only flags without --web are rejected rather than silently ignored
-    let o = run(&[d.to_str().unwrap(), "--format", "sarif"]);
+    let o = run(&[d.to_str().unwrap(), "--input", "har"]);
     assert_eq!(o.status.code(), Some(2));
     assert!(stderr(&o).contains("require --web"));
     fs::remove_dir_all(&d).ok();
@@ -691,13 +691,11 @@ fn plain_directory_scan_mode_is_unchanged() {
     let f = jsonl(&o);
     assert!(f.iter().any(|f| f["rule"] == "ssh-private-key-exfil"));
     assert!(f[0].get("patterns").is_some() && f[0].get("offset").is_some());
-    // two positional paths are still rejected outside --web
-    assert_eq!(
-        run(&[d.to_str().unwrap(), d.to_str().unwrap()])
-            .status
-            .code(),
-        Some(2)
-    );
+    // more than one positional path is accepted in tree mode (the changed-files scan
+    // passes the pull request's file list); both are scanned.
+    let o = run(&[d.to_str().unwrap(), d.to_str().unwrap()]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(stdout(&o).contains("ssh-private-key-exfil"));
     fs::remove_dir_all(&d).ok();
 }
 
