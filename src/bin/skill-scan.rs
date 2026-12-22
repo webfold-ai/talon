@@ -34,7 +34,7 @@ ARGS:
 
 OPTIONS:
     --max-bytes <N>           Skip bundled files larger than N bytes (default 1048576)
-    --overlap-threshold <F>   Report skill pairs at or above this similarity (default 0.60)
+    --overlap-threshold <F>   Report skill pairs at or above this similarity (default 0.45)
     --fail-on <SEVERITY>      Exit 1 at or above this severity (informational|low|medium|high|critical, default low)
     --text                    Human-readable output instead of JSON Lines
     --quiet                   Do not print the summary
@@ -55,7 +55,10 @@ fn parse_severity(value: &str) -> Option<Severity> {
 fn parse_args() -> Result<Option<Opts>, String> {
     let mut paths = Vec::new();
     let mut max_bytes = 1_048_576usize;
-    let mut overlap_threshold = 0.60f64;
+    // 0.45, not 0.60: two skills that are the same prose with a word added measure 0.471
+    // Jaccard over 3-word shingles (tests/skill_scan_cli.rs), so the old default reported
+    // nothing for exactly the near-duplicates this gate exists to surface.
+    let mut overlap_threshold = 0.45f64;
     let mut fail_on = Severity::Low;
     let mut text = false;
     let mut quiet = false;
