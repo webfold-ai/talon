@@ -37,7 +37,7 @@ const EXPECTED: &[Expected] = &[
     Expected {
         file: "iocs-crypto.yar",
         rule_name: "crypto_btc_bech32_address",
-        must_have_pattern: r"\b[0-9a-z]{25,42}\b",
+        must_have_pattern: r"bc1[0-9a-z]{25,42}",
     },
     Expected {
         file: "iocs-crypto.yar",
@@ -69,7 +69,7 @@ const EXPECTED: &[Expected] = &[
     Expected {
         file: "iocs-email.yar",
         rule_name: "email_with_credential_hint",
-        must_have_pattern: r"pass(word)?\s*[:=]",
+        must_have_pattern: r"password\s*[:=]",
     },
     // domain
     Expected {
@@ -160,7 +160,8 @@ fn fires_returns_true_when_target_matches_regex_pattern() {
         .expect("onion_v3_address lifted");
 
     // 56-char base32 stem (random-but-valid shape) + `.onion`.
-    let target = "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz4.onion";
+    let target = "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwx.onion";
+    assert_eq!(target.trim_end_matches(".onion").len(), 56);
     assert!(
         talon::fires(rule, target),
         "expected onion_v3_address to fire on `{}`; patterns: {:?}",
