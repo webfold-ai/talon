@@ -209,6 +209,7 @@ impl SecRule {
 ///     at lift time — see `lift_yara`). ASCII-only folding (`lean_to_lower`), the same
 ///     ASCII-only case stance used elsewhere in this crate.
 ///   - `/…/` delimiters: the body is a regex, not a literal.
+///
 /// A malformed regex never panics or matches everything — it simply never fires (same fail-closed
 /// direction as an empty pattern).
 ///
@@ -2118,7 +2119,12 @@ fn collect_files(root: &Path) -> Vec<PathBuf> {
     out
 }
 
-fn lint_one(rules: &LintRules, f: &Path) -> Result<(PathBuf, Vec<(usize, Vec<String>)>)> {
+/// Per-file lint findings: `(line number, messages)`.
+type LintFindings = Vec<(usize, Vec<String>)>;
+/// One file's lint outcome: its path and its findings.
+type LintFileResult = (PathBuf, LintFindings);
+
+fn lint_one(rules: &LintRules, f: &Path) -> Result<LintFileResult> {
     let data = std::fs::read(f).with_context(|| format!("reading {}", f.display()))?;
     let binary = data.iter().take(512).any(|&b| b == 0);
     if binary {
@@ -2143,10 +2149,7 @@ fn lint_one(rules: &LintRules, f: &Path) -> Result<(PathBuf, Vec<(usize, Vec<Str
 /// Lint a path (file or directory). Every file is its own sovereign node, scanned in parallel -
 /// real threads here, via `std::thread::scope` (no new dependency): every file its own OS
 /// thread, joined before returning. Returns (files scanned, total friction count, per-file findings).
-pub fn lint_path(
-    rules: &LintRules,
-    path: &Path,
-) -> Result<(usize, usize, Vec<(PathBuf, Vec<(usize, Vec<String>)>)>)> {
+pub fn lint_path(rules: &LintRules, path: &Path) -> Result<(usize, usize, Vec<LintFileResult>)> {
     let files0: Vec<PathBuf> = if path.is_dir() {
         collect_files(path)
     } else {
@@ -2157,7 +2160,7 @@ pub fn lint_path(
         .filter(|f| !lint_skip(&f.to_string_lossy()))
         .collect();
 
-    let results: Vec<Result<(PathBuf, Vec<(usize, Vec<String>)>)>> = std::thread::scope(|scope| {
+    let results: Vec<Result<LintFileResult>> = std::thread::scope(|scope| {
         let handles: Vec<_> = files
             .iter()
             .map(|f| scope.spawn(|| lint_one(rules, f)))
@@ -2323,7 +2326,7 @@ pub fn check_backup_compliance(
     };
     let rpo_violated = rpo_seconds > policy.max_rpo_secs;
     let destinations_ok = destination_count >= policy.min_destinations;
-    let last_verified = latest.map_or(false, |r| r.verified);
+    let last_verified = latest.is_some_and(|r| r.verified);
     let all_ok = !rpo_violated && destinations_ok && last_verified;
     BackupCompliance {
         service: policy.service.clone(),

@@ -8,7 +8,6 @@
 //!   cargo run --release --example clawhub_binbench -p talon -- /tmp/clawhub_data.bin [--order=N]
 
 use modelfold::CountLM;
-use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::time::Instant;
@@ -99,11 +98,7 @@ impl Scanner {
         let delta_ben = avg_ben - avg_bg;
         let delta_mal = avg_mal - avg_bg;
 
-        if delta_mal < delta_ben - 0.1 {
-            true
-        } else {
-            false
-        }
+        delta_mal < delta_ben - 0.1
     }
 }
 

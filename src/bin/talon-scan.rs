@@ -526,7 +526,7 @@ fn findings_for_content<'a>(rules: &'a [SecRule], content: &str) -> Vec<Finding<
         });
     }
     // Worst-first, stable within a severity (file/dir walk order), undeclared last.
-    out.sort_by(|a, b| a.rank().cmp(&b.rank()));
+    out.sort_by_key(|a| a.rank());
     out
 }
 

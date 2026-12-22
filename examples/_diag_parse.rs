@@ -35,14 +35,13 @@ fn main() {
         let char_len = md.chars().count();
         let non_ascii = md.chars().filter(|&c| c as u32 > 127).count();
         let literal_backslash_u = md.matches("\\u").count();
-        let has_actual_unicode = non_ascii > 0;
 
         println!("[{}] slug={}, verdict={}", i, slug, verdict);
         println!(
             "  md: bytes={}, chars={}, non_ascii_chars={}, literal_backslash_u={}",
             byte_len, char_len, non_ascii, literal_backslash_u
         );
-        if md.len() > 0 {
+        if !md.is_empty() {
             let preview: String = md.chars().take(80).collect();
             println!("  preview: {}...", preview);
         }

@@ -16,7 +16,7 @@
 //! By rule-name prefix:
 //!   - `crypto_*` → `[crypto-currency-address:value = '<addr>']`
 //!   - `onion_*`  → `[url:value = 'http://<addr>.onion/...']` or
-//!                  `[domain-name:value = '<addr>.onion']`
+//!     `[domain-name:value = '<addr>.onion']`
 //!   - `email_*`  → `[email-addr:value = '<addr>']`
 //!   - `domain_*` → `[domain-name:value = '<domain>']`
 //!   - `url_*`    → `[url:value = '<url>']`
@@ -138,16 +138,14 @@ pub fn findings_to_stix(
 }
 
 fn indicator_type_for(rule_name: &str) -> &'static str {
-    if rule_name.starts_with("crypto_") {
-        "malicious-activity"
-    } else if rule_name.starts_with("email_") || rule_name.starts_with("credential") {
-        "malicious-activity"
-    } else if rule_name.starts_with("onion_")
+    if rule_name.starts_with("crypto_")
+        || rule_name.starts_with("email_")
+        || rule_name.starts_with("credential")
+        || rule_name.starts_with("onion_")
         || rule_name.starts_with("domain_")
         || rule_name.starts_with("url_")
+        || rule_name.starts_with("hash_")
     {
-        "malicious-activity"
-    } else if rule_name.starts_with("hash_") {
         "malicious-activity"
     } else if rule_name.starts_with("tarpit_")
         || rule_name.starts_with("honeypot_")
@@ -155,11 +153,6 @@ fn indicator_type_for(rule_name: &str) -> &'static str {
         || rule_name.starts_with("crawler_")
     {
         "anomalous-activity"
-    } else if rule_name.contains("ransomware")
-        || rule_name.contains("dump")
-        || rule_name.contains("pii")
-    {
-        "malicious-activity"
     } else {
         "malicious-activity"
     }
@@ -215,6 +208,11 @@ pub fn bundle_id_for(run_id: &str, finding_count: usize) -> String {
 pub fn identity_id() -> String {
     "identity--a8b4f8b3-7b27-4f63-b3a4-d4f9e2a6e1c0".into()
 }
+
+/// BTreeMap is unused here, but keeping the import so adding lookups later
+/// doesn't surprise anyone; suppress dead-code on it without breaking cargo.
+#[allow(dead_code)]
+type _BTreeMapAlias = BTreeMap<String, String>;
 
 #[cfg(test)]
 mod tests {
@@ -298,8 +296,3 @@ mod tests {
         assert!(s.contains("\"spec_version\": \"2.1\""));
     }
 }
-
-// BTreeMap is unused here, but keeping the import so adding lookups later
-// doesn't surprise anyone; suppress dead-code on it without breaking cargo.
-#[allow(dead_code)]
-type _BTreeMapAlias = BTreeMap<String, String>;
