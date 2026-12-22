@@ -9,7 +9,13 @@
 //! `input` or `host`; the owner is `owner` or `organization`; the status is `status`; the routes
 //! are `routes`, `contacts` or `contactGroups` (a group's own `contacts` are read too), each
 //! with `value` and optionally `type`, `route_class`/`routeClass`, `relation` and `confidence`.
-//! Keys this module does not name stay in [`Disclosure::raw`].
+//! Keys this module does not name stay in [`Disclosure::raw`], which echoes the whole line
+//! verbatim: the report section is 780's line, lightly normalised, not a fixed shape.
+//!
+//! Lines are decoded one at a time, so a line that is not UTF-8 is a bad line (`line N: not
+//! UTF-8`), never a failed read; a UTF-8 BOM at the start of the file is dropped so a
+//! Windows-edited side-file keeps its first line. Two lines covering the same host both parse,
+//! and [`join`] gives a scanned host the later one.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -103,16 +109,24 @@ fn route_from(v: &Value) -> Option<Route> {
     })
 }
 
-/// Parse JSON Lines in the lookup CLI's shape. Blank lines are skipped; a line that is not a
-/// JSON object, or names no host, comes back as an error string and is left out of the result.
+/// Parse JSON Lines in the lookup CLI's shape. Blank lines are skipped; a line that is not
+/// UTF-8, not a JSON object, or names no host comes back as an error string carrying its line
+/// number and is left out of the result. A UTF-8 BOM at the start of the file is dropped. Two
+/// lines covering the same host both parse; [`join`] resolves the scanned host to the later one.
 ///
 /// O(lines) time over the input and O(lines) space for the result; the unit is one line.
-pub fn parse_jsonl(text: &str) -> (Vec<Disclosure>, Vec<String>) {
+pub fn parse_jsonl(bytes: &[u8]) -> (Vec<Disclosure>, Vec<String>) {
     let mut out = Vec::new();
     let mut errors = Vec::new();
-    for (i, line) in text.lines().enumerate() {
+    let bytes = bytes.strip_prefix("\u{feff}".as_bytes()).unwrap_or(bytes);
+    for (i, raw) in bytes.split(|b| *b == b'\n').enumerate() {
         let n = i + 1;
-        let line = line.trim();
+        let raw = raw.strip_suffix(b"\r").unwrap_or(raw);
+        let Ok(text) = std::str::from_utf8(raw) else {
+            errors.push(format!("line {n}: not UTF-8"));
+            continue;
+        };
+        let line = text.trim();
         if line.is_empty() {
             continue;
         }
@@ -168,6 +182,11 @@ pub fn parse_jsonl(text: &str) -> (Vec<Disclosure>, Vec<String>) {
     (out, errors)
 }
 
+/// [`parse_jsonl`] over text already decoded as UTF-8.
+pub fn parse_jsonl_str(text: &str) -> (Vec<Disclosure>, Vec<String>) {
+    parse_jsonl(text.as_bytes())
+}
+
 /// Join scanned hosts to disclosures: each host takes the disclosure with the longest domain it
 /// falls under, so `www.mozilla.org` takes the `mozilla.org` line. A host no line covers gets
 /// `disclosure: None`. Order follows `hosts`.
@@ -207,7 +226,7 @@ mod tests {
 
     #[test]
     fn parses_the_contract_shape_and_its_spellings() {
-        let (found, errors) = parse_jsonl(LINES);
+        let (found, errors) = parse_jsonl_str(LINES);
         assert_eq!(errors.len(), 2, "{errors:?}");
         assert!(errors[0].contains("line 4") && errors[0].contains("no domain"));
         assert!(errors[1].contains("line 5") && errors[1].contains("not JSON"));
@@ -229,7 +248,7 @@ mod tests {
 
     #[test]
     fn dedups_repeated_routes() {
-        let (found, _) = parse_jsonl(
+        let (found, _) = parse_jsonl_str(
             &json!({"domain":"a.example","routes":[{"type":"email","value":"x@a.example"},{"type":"email","value":"x@a.example"}]})
                 .to_string(),
         );
@@ -247,7 +266,7 @@ mod tests {
 
     #[test]
     fn join_takes_the_longest_covering_domain_and_leaves_the_rest_empty() {
-        let (found, _) = parse_jsonl(LINES);
+        let (found, _) = parse_jsonl_str(LINES);
         let hosts: Vec<String> = ["WWW.Mozilla.Org", "shop.example.test", "a.b.mozilla.org"]
             .iter()
             .map(|s| s.to_string())
@@ -275,5 +294,64 @@ mod tests {
         assert_eq!(host_key("https://Example.COM:8443/a?b#c"), "example.com");
         assert_eq!(host_key("example.com."), "example.com");
         assert_eq!(host_key("[::1]:443"), "[::1");
+    }
+
+    // The reviewer's cases (PR 56 review, finding 2 and 7): one bad byte must cost its line,
+    // never the scan.
+
+    #[test]
+    fn a_non_utf8_byte_mid_line_is_a_bad_line_not_a_failed_read() {
+        let bytes: &[u8] = b"{\"domain\":\"a.example\",\"owner\":\"A\"}\n{\"domain\":\"b.example\",\"owner\":\"x\xFFy\"}\n{\"domain\":\"c.example\"}\n";
+        let (found, errors) = parse_jsonl(bytes);
+        assert_eq!(errors, ["line 2: not UTF-8"]);
+        let hosts: Vec<&str> = found.iter().map(|d| d.host.as_str()).collect();
+        assert_eq!(hosts, ["a.example", "c.example"]);
+    }
+
+    #[test]
+    fn a_non_utf8_byte_at_end_of_file_is_a_bad_line() {
+        let mut bytes = b"{\"domain\":\"a.example\"}\n".to_vec();
+        bytes.push(0xFF);
+        let (found, errors) = parse_jsonl(&bytes);
+        assert_eq!(errors, ["line 2: not UTF-8"]);
+        assert_eq!(found.len(), 1);
+        // a lone bad byte on its own last line, with no trailing newline: still line 2
+        let mut bytes = b"{\"domain\":\"a.example\"}".to_vec();
+        bytes.extend_from_slice(b"\n\xFF");
+        let (found, errors) = parse_jsonl(&bytes);
+        assert_eq!(errors, ["line 2: not UTF-8"]);
+        assert_eq!(found.len(), 1);
+    }
+
+    #[test]
+    fn a_leading_bom_and_crlf_keep_the_first_line() {
+        let bytes: &[u8] =
+            b"\xEF\xBB\xBF{\"domain\":\"a.example\"}\r\n{\"domain\":\"b.example\"}\r\n";
+        let (found, errors) = parse_jsonl(bytes);
+        assert!(errors.is_empty(), "{errors:?}");
+        let hosts: Vec<&str> = found.iter().map(|d| d.host.as_str()).collect();
+        assert_eq!(hosts, ["a.example", "b.example"]);
+        // a BOM on a later line is part of that line's JSON, so that line is bad and the rest joins
+        let bytes: &[u8] = b"{\"domain\":\"a.example\"}\n\xEF\xBB\xBF{\"domain\":\"b.example\"}\n";
+        let (found, errors) = parse_jsonl(bytes);
+        assert_eq!(found.len(), 1);
+        assert_eq!(errors.len(), 1);
+        assert!(errors[0].starts_with("line 2: not JSON"), "{errors:?}");
+    }
+
+    #[test]
+    fn duplicate_host_lines_the_later_one_wins() {
+        let bytes: &[u8] = b"{\"domain\":\"dup.example\",\"owner\":\"First\"}\n{\"domain\":\"dup.example\",\"owner\":\"Second\"}\n";
+        let (found, errors) = parse_jsonl(bytes);
+        assert!(errors.is_empty());
+        assert_eq!(found.len(), 2);
+        let joined = join(&["dup.example".to_string()], &found);
+        assert_eq!(
+            joined[0]
+                .disclosure
+                .as_ref()
+                .and_then(|d| d.owner.as_deref()),
+            Some("Second")
+        );
     }
 }

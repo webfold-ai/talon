@@ -5,6 +5,10 @@
 
 - **talon-scan --web:** `--disclosure-contacts <FILE>` joins the scanned hosts to the disclosure-lookup CLI's JSON Lines (owner, status, routes) and writes a `disclosure_contacts` section in the JSON report; talon runs no lookup itself (Orca item 777)
 
+### Fixed
+
+- **talon-scan --web:** `--disclosure-contacts` decodes the file line by line, so a line that is not UTF-8 is a warning with its line number instead of aborting the scan with exit 2; a UTF-8 BOM at the start of the file no longer costs the first line (Orca item 777, PR 56 review)
+
 ## [0.1.3] - 2026-12-20
 
 ### Refactor

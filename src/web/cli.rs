@@ -108,7 +108,7 @@ pub fn run(opts: WebCliOptions) -> Result<WebCliResult> {
     // notes go out with the other diagnostics.
     let (contacts, mut contact_notes) = match &opts.disclosure_contacts {
         Some(p) => {
-            let src = std::fs::read_to_string(p)
+            let src = std::fs::read(p)
                 .with_context(|| format!("reading disclosure contacts {}", p.display()))?;
             let (disclosures, bad) = contact::parse_jsonl(&src);
             let contacts = contact::join(&outcome.hosts, &disclosures);
