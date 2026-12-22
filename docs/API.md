@@ -119,7 +119,7 @@ Source: `src/lib.rs`.
 | `BackupCompliance` | struct | Backup compliance result — one service's status relative to policy |
 | `check_backup_compliance()` | fn | Check a single service's backup compliance |
 | `probe_backup_roundtrip()` | fn | Round-trip probe: snapshot -> restore -> query = same answer |
-| `flexprice_backup_policies()` | fn | Default backup policies for flexprice services |
+| `flexprice_backup_policies()` | fn | Default backup policies for the service catalogue |
 
 ## talon::agentsec
 
