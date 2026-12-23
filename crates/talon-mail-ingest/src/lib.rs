@@ -32,6 +32,7 @@ mod tests {
     use std::collections::VecDeque;
     use std::io::{Read, Write};
     use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::Duration;
 
     use talon_mail_core::StaticResolver;
     use talon_mail_store::{Store, TenantScope};
@@ -148,6 +149,32 @@ mod tests {
     }
 
     #[test]
+    fn a_message_with_one_failed_attachment_stays_unseen() {
+        let dir = TempDir::new();
+        let mut store = Store::open(&dir.0).unwrap();
+        let raw = format!(
+            "From: reports@example.org\r\nTo: dmarc@example.com\r\nSubject: report\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: application/xml; name=\"good.xml\"\r\nContent-Disposition: attachment; filename=\"good.xml\"\r\n\r\n{}\r\n--b\r\nContent-Type: application/xml; name=\"bad.xml\"\r\nContent-Disposition: attachment; filename=\"bad.xml\"\r\n\r\n<feedback><broken>\r\n--b--\r\n",
+            String::from_utf8_lossy(AGGREGATE)
+        );
+        let mut mailbox =
+            FixtureMailbox::from_messages(vec![message("mixed", raw.as_bytes(), 1_700_000_000)]);
+        let resolver = StaticResolver::new();
+        let receipt = ingest(
+            &mut mailbox,
+            &mut store,
+            &resolver,
+            &IngestOptions::new("acme", 1),
+        )
+        .unwrap();
+        assert_eq!(receipt.reports, 1, "the good attachment is recorded");
+        assert_eq!(receipt.failures, 1, "the bad one is counted");
+        assert!(
+            mailbox.seen().is_empty(),
+            "the message is retried for the failed attachment"
+        );
+    }
+
+    #[test]
     fn a_msp_scope_reads_the_clients_reports() {
         let dir = TempDir::new();
         let mut store = Store::open(&dir.0).unwrap();
@@ -175,22 +202,36 @@ mod tests {
     }
 
     impl JmapTransport for ScriptedJmap {
-        fn get(&self, _url: &str, _token: &str) -> super::mailbox::Result<String> {
+        fn get(&self, _url: &str, _token: &str) -> std::result::Result<String, MailboxError> {
             Ok(self.get.clone())
         }
 
-        fn post(&self, _url: &str, _token: &str, _body: &str) -> super::mailbox::Result<String> {
+        fn post(
+            &self,
+            _url: &str,
+            _token: &str,
+            _body: &str,
+        ) -> std::result::Result<String, MailboxError> {
             Ok(self.posts.borrow_mut().pop_front().unwrap_or_default())
         }
     }
 
+    fn session_doc() -> String {
+        r#"{"apiUrl":"https://mail.example.com/api","primaryAccounts":{"urn:ietf:params:jmap:mail":"acct"}}"#.into()
+    }
+
     #[test]
-    fn the_jmap_reader_reads_a_session_queries_and_marks_seen() {
+    fn the_jmap_reader_pages_the_unseen_query_and_marks_seen() {
+        let page_one = r#"{"methodResponses":[["Email/get",{"list":[{"id":"e1","blobId":"b1","receivedAt":"2026-12-23T10:00:00Z","subject":"r"},{"id":"e2","blobId":"b2","receivedAt":"2026-12-23T10:00:01Z","subject":"r"}]},"0"],["Blob/get",{"data":{"b1":"aGVsbG8","b2":"d29ybGQ="}},"1"]]}"#;
+        let page_two = r#"{"methodResponses":[["Email/get",{"list":[{"id":"e3","blobId":"b3","receivedAt":"2026-12-23T10:00:02Z","subject":"r"}]},"0"],["Blob/get",{"data":{"b3":"IQ"}},"1"]]}"#;
         let transport = ScriptedJmap {
-            get: r#"{"apiUrl":"https://mail.example.com/api","primaryAccounts":{"urn:ietf:params:jmap:mail":"acct"}}"#.into(),
+            get: session_doc(),
             posts: RefCell::new(VecDeque::from(vec![
                 r#"{"methodResponses":[["Mailbox/query",{"ids":["inbox"]},"0"]]}"#.into(),
-                r#"{"methodResponses":[["Email/get",{"list":[{"id":"e1","blobId":"b1","receivedAt":"2026-12-23T10:00:00Z","subject":"r"}]},"1"],["Blob/get",{"data":{"b1":"aGVsbG8"}},"2"]]}"#.into(),
+                r#"{"methodResponses":[["Email/query",{"ids":["e1","e2"]},"0"]]}"#.into(),
+                page_one.into(),
+                r#"{"methodResponses":[["Email/query",{"ids":["e3"]},"0"]]}"#.into(),
+                page_two.into(),
                 r#"{"methodResponses":[["Email/set",{"updated":{"e1":null}},"0"]]}"#.into(),
             ])),
         };
@@ -203,13 +244,16 @@ mod tests {
             token_slot: "reports-token".into(),
             host_role: "dmarc-reports".into(),
         };
-        let mut reader = JmapMailbox::new(config, transport, slots);
+        let mut reader = JmapMailbox::new(config, transport, slots).with_page_size(2);
+        assert_eq!(reader.host_role(), "dmarc-reports");
         let messages = reader.unseen().unwrap();
-        assert_eq!(messages.len(), 1);
-        assert_eq!(messages[0].uid, "e1");
+        assert_eq!(messages.len(), 3, "both pages are read");
         assert_eq!(messages[0].raw, b"hello".to_vec());
+        assert_eq!(messages[1].raw, b"world".to_vec());
+        assert_eq!(messages[2].raw, b"!".to_vec());
         assert_eq!(messages[0].received_at, 1_798_020_000);
         reader.mark_seen("e1").unwrap();
+        assert!(reader.seen().contains("e1"));
     }
 
     #[test]
@@ -269,20 +313,55 @@ mod tests {
         }
     }
 
+    impl ImapStream for ScriptedStream {
+        fn is_secure(&self) -> bool {
+            true
+        }
+    }
+
+    /// A stream that is not TLS, to prove the live reader refuses it.
+    struct PlainStream(ScriptedStream);
+
+    impl Read for PlainStream {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.0.read(buf)
+        }
+    }
+
+    impl Write for PlainStream {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.write(buf)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.0.flush()
+        }
+    }
+
+    impl ImapStream for PlainStream {}
+
+    fn slots() -> StaticSlots {
+        StaticSlots::new()
+            .with("reports-user", "dmarc@example.com")
+            .with("reports-password", "not-a-real-password")
+    }
+
+    const OPEN: &[u8] = b"* OK ready\r\n* CAPABILITY IMAP4rev1\r\nA0001 OK CAPABILITY done\r\nA0002 OK LOGIN done\r\nA0003 OK SELECT done\r\n";
+
     #[test]
     fn the_imap_fallback_searches_fetches_and_stores() {
-        let script = b"* OK ready\r\nA0001 OK LOGIN done\r\nA0002 OK SELECT done\r\n* SEARCH 7\r\nA0003 OK SEARCH done\r\n* 1 FETCH (BODY[] {5}\r\nhello)\r\nA0004 OK FETCH done\r\nA0005 OK STORE done\r\n";
-        let stream = ScriptedStream::new(script);
-        let slots = StaticSlots::new()
-            .with("reports-user", "dmarc@example.com")
-            .with("reports-password", "not-a-real-password");
+        let mut script = OPEN.to_vec();
+        script.extend_from_slice(
+            b"* SEARCH 7\r\nA0004 OK SEARCH done\r\n* 1 FETCH (BODY[] {5}\r\nhello)\r\nA0005 OK FETCH done\r\nA0006 OK STORE done\r\n",
+        );
+        let stream = ScriptedStream::new(&script);
         let mut reader = ImapMailbox::new(
             stream,
-            slots,
+            slots(),
             "reports-user",
             "reports-password",
             "dmarc-reports",
         );
+        assert_eq!(reader.host_role(), "dmarc-reports");
         let messages = reader.unseen().unwrap();
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0].uid, "7");
@@ -292,5 +371,69 @@ mod tests {
         assert!(written.contains("UID SEARCH UNSEEN"));
         assert!(written.contains("UID FETCH 7"));
         assert!(written.contains("UID STORE 7 +FLAGS"));
+        assert!(written.contains("LOGIN \"dmarc@example.com\" \"not-a-real-password\""));
+    }
+
+    #[test]
+    fn an_eof_mid_response_is_an_error_not_a_hang() {
+        // The greeting arrives, then the peer closes: the CAPABILITY command
+        // must end with an error.
+        let stream = ScriptedStream::new(b"* OK ready\r\n");
+        let mut reader = ImapMailbox::new(
+            stream,
+            slots(),
+            "reports-user",
+            "reports-password",
+            "dmarc-reports",
+        );
+        let err = reader.open().unwrap_err().to_string();
+        assert!(err.contains("EOF"), "{err}");
+    }
+
+    #[test]
+    fn an_unbounded_server_literal_is_refused_before_reading() {
+        let mut script = OPEN.to_vec();
+        script.extend_from_slice(b"* 1 FETCH (BODY[] {1000000}\r\n");
+        let stream = ScriptedStream::new(&script);
+        let mut reader = ImapMailbox::new(
+            stream,
+            slots(),
+            "reports-user",
+            "reports-password",
+            "dmarc-reports",
+        )
+        .with_limits(Duration::from_secs(1), 16);
+        let err = reader.fetch("7").unwrap_err().to_string();
+        assert!(err.contains("over the 16 byte cap"), "{err}");
+    }
+
+    #[test]
+    fn a_plaintext_stream_is_refused() {
+        let stream = PlainStream(ScriptedStream::new(b"* OK ready\r\n"));
+        let mut reader = ImapMailbox::new(
+            stream,
+            slots(),
+            "reports-user",
+            "reports-password",
+            "dmarc-reports",
+        );
+        let err = reader.open().unwrap_err().to_string();
+        assert!(err.contains("TLS"), "{err}");
+    }
+
+    #[test]
+    fn a_non_numeric_uid_from_the_server_is_refused() {
+        let mut script = OPEN.to_vec();
+        script.extend_from_slice(b"* SEARCH 7 evil\r\nA0004 OK SEARCH done\r\n");
+        let stream = ScriptedStream::new(&script);
+        let mut reader = ImapMailbox::new(
+            stream,
+            slots(),
+            "reports-user",
+            "reports-password",
+            "dmarc-reports",
+        );
+        let err = reader.search_unseen().unwrap_err().to_string();
+        assert!(err.contains("non-numeric UID"), "{err}");
     }
 }

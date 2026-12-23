@@ -181,9 +181,15 @@ pub struct CellKey {
 }
 
 /// What one row contributed, so it can be removed by id.
+///
+/// The windows are recorded at fold time: a row two days old is in the 7 and
+/// 30 day windows only, and retracting it must not touch the 1 day one.
 #[derive(Clone, Debug)]
 struct Contribution {
-    key: CellKey,
+    domain: String,
+    source: String,
+    disposition: String,
+    windows: Vec<Window>,
     passed: bool,
     count: u64,
 }
@@ -219,8 +225,10 @@ impl Rollup {
             return false;
         }
         let passed = row.spf_result == "pass" || row.dkim_result == "pass";
+        let mut windows = Vec::new();
         for window in Window::ALL {
             if in_window(row.meta.observed_at, now, window) {
+                windows.push(window);
                 self.cells
                     .entry(CellKey {
                         domain: row.header_from.clone(),
@@ -235,12 +243,10 @@ impl Rollup {
         self.contributions.insert(
             row.id.clone(),
             Contribution {
-                key: CellKey {
-                    domain: row.header_from.clone(),
-                    source: row.source_ip.clone(),
-                    disposition: row.disposition.clone(),
-                    window: Window::ThirtyDays,
-                },
+                domain: row.header_from.clone(),
+                source: row.source_ip.clone(),
+                disposition: row.disposition.clone(),
+                windows,
                 passed,
                 count: row.count,
             },
@@ -255,10 +261,12 @@ impl Rollup {
         let Some(contribution) = self.contributions.remove(row_id) else {
             return false;
         };
-        for window in Window::ALL {
+        for window in contribution.windows {
             let key = CellKey {
+                domain: contribution.domain.clone(),
+                source: contribution.source.clone(),
+                disposition: contribution.disposition.clone(),
                 window,
-                ..contribution.key.clone()
             };
             if let Some(cell) = self.cells.get_mut(&key) {
                 let mut part = PassFail::new();
@@ -499,6 +507,76 @@ mod tests {
         assert!(rollup
             .domain_pass_rate("absent.example", Window::ThirtyDays)
             .is_none());
+    }
+
+    #[test]
+    fn a_retraction_does_not_touch_a_window_the_row_was_never_in() {
+        let mut rollup = Rollup::new();
+        // Two days old: in the 7 and 30 day windows, never in the 1 day one.
+        rollup.add(
+            &row(
+                "old",
+                "192.0.2.1",
+                "none",
+                "fail",
+                "fail",
+                1,
+                NOW - 2 * 86_400,
+            ),
+            NOW,
+        );
+        rollup.add(
+            &row("recent", "192.0.2.1", "none", "pass", "pass", 5, NOW - 10),
+            NOW,
+        );
+        let day = rollup
+            .cell("example.com", "192.0.2.1", "none", Window::Day)
+            .unwrap();
+        assert_eq!(day.total(), 5, "the old row is not in the one-day window");
+        assert!(rollup.retract("old"));
+        let day = rollup
+            .cell("example.com", "192.0.2.1", "none", Window::Day)
+            .unwrap();
+        assert_eq!(
+            day.total(),
+            5,
+            "retracting it must not subtract from the one-day window"
+        );
+        let week = rollup
+            .cell("example.com", "192.0.2.1", "none", Window::SevenDays)
+            .unwrap();
+        assert_eq!(
+            week.total(),
+            5,
+            "it was in the seven-day window and is gone from it"
+        );
+    }
+
+    #[test]
+    fn a_retraction_removes_a_row_from_every_window_it_was_in() {
+        let mut rollup = Rollup::new();
+        rollup.add(
+            &row("a", "192.0.2.1", "none", "pass", "pass", 5, NOW - 10),
+            NOW,
+        );
+        for window in Window::ALL {
+            assert_eq!(
+                rollup
+                    .cell("example.com", "192.0.2.1", "none", window)
+                    .unwrap()
+                    .total(),
+                5
+            );
+        }
+        assert!(rollup.retract("a"));
+        for window in Window::ALL {
+            assert!(
+                rollup
+                    .cell("example.com", "192.0.2.1", "none", window)
+                    .is_none(),
+                "{window:?}"
+            );
+        }
     }
 
     #[test]

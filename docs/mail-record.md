@@ -32,7 +32,10 @@ observation replayed later does not.
 
 The raw report bytes are iotadb's blob face, content-addressed: the same
 report stored twice is one blob. `Report::raw_ref` names it, so the evidence of
-a finding is the exact bytes that produced it.
+a finding is the exact bytes that produced it. The blob face is scoped too:
+`report_raw` answers only for a blob some report in the caller's scope
+references, and the tenant rows are reachable only through
+`Store::scope_for`, never unscoped.
 
 ### The tenant scope
 
@@ -79,6 +82,31 @@ and `ImapMailbox::new(stream, slots, user_slot, password_slot, host_role)`. A
 and a missing slot is an error that names the slot only. The live path is not
 exercised in this slice because the report mailbox account is owner-held.
 
+The mailbox readers are hardened against a hostile server:
+
+- **Deadlines.** The JMAP transport is a ureq agent with a connect deadline
+  and a global read deadline (30 s by default), and its body is capped at
+  16 MiB. Every IMAP read and write sets the stream's deadline (60 s); the
+  deployment's TLS stream must forward it (a `TcpStream` maps it to its read
+  and write timeouts).
+- **EOF is an error.** An IMAP read that ends before a CRLF is a closed
+  connection, and every command loop ends with that error.
+- **The literal cap.** A server-announced IMAP literal is checked against
+  `MAX_IMAP_LITERAL` (the report cap, 10 MiB) before any allocation, and the
+  running total of a FETCH is capped too.
+- **TLS only.** The IMAP reader refuses a stream that is not TLS
+  (`ImapStream::is_secure`), so a plain `TcpStream` is never sent a `LOGIN`.
+  For the Stalwart deployment the stream is its TLS IMAP endpoint (implicit
+  TLS on 993, or a STARTTLS-upgraded stream); the fixture path is a scripted
+  in-memory stream marked secure.
+- **Protocol hygiene.** The credentials are quoted and escaped (CR, LF and NUL
+  are refused), the UIDs are required numeric before they reach a command,
+  `CAPABILITY` is exchanged before `LOGIN`, and `* BYE` ends a command with an
+  error.
+- **Pagination.** The JMAP unseen query pages with `position` and `limit`
+  (`JMAP_PAGE_SIZE`, 100), so a server's default page size cannot silently
+  truncate the set.
+
 The pipeline (`ingest`) runs per unseen message:
 
 1. Extract the report-looking MIME parts with `mail-parser` (or the message
@@ -93,8 +121,11 @@ The pipeline (`ingest`) runs per unseen message:
 4. Enrich each source with PTR and the Team Cymru ASN lookup when the resolver
    is live and the option is set.
 5. Persist the raw blob, the `Report`, its `ReportRow`s, one `Observation` per
-   source and the analyzer's `Finding`s.
-6. Mark the message seen only after the rows are durable.
+   source (PTR, ASN and origin in its value) and the analyzer's `Finding`s.
+6. Mark the message seen only after the rows are durable **and** every
+   payload of the message parsed: a message with one good and one malformed
+   attachment keeps its good report (deduplicated on retry) and stays unseen
+   for the bad one.
 
 The `Receipt` carries the counts per run: messages, reports, duplicates, rows,
 failures, observations, findings.
@@ -221,17 +252,26 @@ The rest of the git-sourced graph was already present on the base branch
 (`apeiron`, `wirefold`, `modelfold`, `verdict`, `guardfold`, `tokenizer`,
 `transcode`, `autofold`, `boost`).
 
+## Naming
+
+One drift from the design source is deliberate: the design's `dns_provider`
+values are `cloudflare` and `external`; the record uses `DnsProvider::Managed`
+and `DnsProvider::External`, so the type names a capability (a zone this
+deployment can write) rather than one vendor. A Cloudflare-backed zone is
+`Managed`; a zone held elsewhere is `External`.
+
 ## Limits and findings
 
 - **The Stalwart `jmap`/`imap` crates are not consumable by tag** (above). The
   protocol implementations replace them; the brief's premise is recorded here
   rather than silently worked around.
-- **`cargo deny check sources`**: on the base branch the gate already reports
-  two git sources (`autofold`, `boost`). The gate as specified resolves the
-  workspace's default members, so this slice's crates are not in that graph and
-  the count is unchanged; checked with `--workspace` the iotadb graph adds its
-  first-party git sources, which the current `allow-git` policy does not list.
-  That policy change is not made here.
+- **`cargo deny check sources`**: the base branch's two git sources
+  (`autofold`, `boost`) are now allowed by its policy. The gate as specified
+  resolves the workspace's default members, so this slice's crates are not in
+  that graph and the count is unchanged from the base; checked with
+  `--workspace` the iotadb graph brings further first-party git sources, which
+  the current `allow-git` policy does not list. That policy change is not made
+  here.
 - **iotadb's own internals** bring `kleis` (a path member) and `hashtrinity`
   (through wirefold) transitively. They are inherited from the design-pinned
   store, not a new choice of source.

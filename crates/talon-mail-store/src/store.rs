@@ -51,6 +51,9 @@ pub enum StoreError {
     /// The blob face refused.
     #[error("report blob: {0}")]
     Blob(String),
+    /// The named row or blob is not in the scope.
+    #[error("not found in this tenant scope")]
+    NotFound,
     /// The record was written by another schema version.
     #[error("record schema version {found} != this build's {expected}")]
     Schema {
@@ -447,10 +450,10 @@ impl Store {
         self.tables.tenants.scoped(scope)
     }
 
-    /// Every tenant row, without a scope. Only for the scope-resolving layer
-    /// itself (`TenantScope::resolve`), which runs before a scope exists.
-    pub fn all_tenants(&self) -> Vec<Tenant> {
-        self.tables.tenants.all()
+    /// The scope of one tenant, resolved inside the store. The only way to
+    /// reach the tenant rows is through this, so no caller reads them unscoped.
+    pub fn scope_for(&self, tenant_id: &str) -> TenantScope {
+        TenantScope::resolve(&self.tables.tenants.all(), tenant_id)
     }
 
     /// Domains the scope may read.
@@ -580,8 +583,12 @@ impl Store {
         Ok(name)
     }
 
-    /// Read raw report bytes back by blob name.
-    pub fn report_raw(&self, name: &str) -> Result<Vec<u8>> {
+    /// Read raw report bytes back by blob name, only when a report in the
+    /// scope references that blob.
+    pub fn report_raw(&self, scope: &TenantScope, name: &str) -> Result<Vec<u8>> {
+        if !self.reports(scope, None).iter().any(|r| r.raw_ref == name) {
+            return Err(StoreError::NotFound);
+        }
         let info = self.blobs.stat(name).map_err(blob_error)?;
         let mut out = Vec::with_capacity(info.size as usize);
         if info.size > 0 {
@@ -756,18 +763,48 @@ mod tests {
                 .put(tenant(tenant_id, TenantKind::Owner, None, 10))
                 .unwrap();
             store.put(domain(tenant_id, name, 10)).unwrap();
-            store.put(report(tenant_id, name, "r1", "abc", 10)).unwrap();
             store
-                .put(finding(tenant_id, name, "dmarc.record.missing", 10))
-                .unwrap();
-            store
-                .put(Observation {
-                    id: format!("{tenant_id}/{name}/dns"),
+                .put(Selector {
+                    id: format!("{tenant_id}/{name}/s1"),
                     meta: RowMeta::new(tenant_id, 10, "dns"),
                     domain: name.into(),
-                    kind: "dmarc".into(),
-                    value: "v=DMARC1; p=none".into(),
+                    name: "s1".into(),
+                    key_kind: "rsa".into(),
+                    key_bits: 2048,
+                    public_key: "v=DKIM1; k=rsa; p=...".into(),
+                    private_key_ref: Some("dkim-key-slot".into()),
+                    active_from: 10,
+                })
+                .unwrap();
+            store
+                .put(PolicyRecord {
+                    id: format!("{tenant_id}/{name}/dmarc/10"),
+                    meta: RowMeta::new(tenant_id, 10, "dns"),
+                    domain: name.into(),
+                    kind: PolicyKind::Dmarc,
+                    raw: "v=DMARC1; p=none".into(),
+                    parsed: serde_json::json!({"p": "none"}),
                     resolver: "static".into(),
+                    ttl: 300,
+                })
+                .unwrap();
+            let report = report(tenant_id, name, "r1", "abc", 10);
+            store.put(report.clone()).unwrap();
+            store
+                .put(ReportRow {
+                    id: format!("{}/0", report.id),
+                    meta: RowMeta::new(tenant_id, 10, "report-mailbox"),
+                    report_id: report.id.clone(),
+                    source_ip: "192.0.2.1".into(),
+                    source_host: None,
+                    count: 1,
+                    spf_result: "pass".into(),
+                    dkim_result: "pass".into(),
+                    disposition: "none".into(),
+                    header_from: name.into(),
+                    envelope_from: None,
+                    dkim_domain: None,
+                    selector: None,
                 })
                 .unwrap();
             store
@@ -782,30 +819,74 @@ mod tests {
                     verdict_by: "test".into(),
                 })
                 .unwrap();
+            store
+                .put(Observation {
+                    id: format!("{tenant_id}/{name}/dns"),
+                    meta: RowMeta::new(tenant_id, 10, "dns"),
+                    domain: name.into(),
+                    kind: "dmarc".into(),
+                    value: "v=DMARC1; p=none".into(),
+                    resolver: "static".into(),
+                })
+                .unwrap();
+            store
+                .put(finding(tenant_id, name, "dmarc.record.missing", 10))
+                .unwrap();
+            store
+                .put(Decision {
+                    id: format!("{tenant_id}/{name}/10"),
+                    meta: RowMeta::new(tenant_id, 10, "gate"),
+                    domain: name.into(),
+                    action: Action::None,
+                    window_days: 30,
+                    pass_rate: Some(0.99),
+                    policy_ref: format!("{tenant_id}/{name}/dmarc/10"),
+                    receipt_ref: "receipt".into(),
+                    decided_at: 10,
+                })
+                .unwrap();
         }
-        let acme = TenantScope::tenant("acme");
-        let globex = TenantScope::tenant("globex");
-        for (mine, other) in [(&acme, &globex), (&globex, &acme)] {
-            assert_eq!(store.domains(mine).len(), 1);
-            assert!(store
-                .domains(mine)
-                .iter()
-                .all(|d| mine.allows(&d.meta.tenant_id)));
-            assert_eq!(store.reports(mine, None).len(), 1);
-            assert_eq!(store.findings(mine, None).len(), 1);
-            assert_eq!(store.observations(mine, None).len(), 1);
-            assert_eq!(store.sender_sources(mine, None).len(), 1);
-            assert_eq!(store.tenants(mine).len(), 1);
-            for domain in store.domains(other) {
-                assert_eq!(store.reports(mine, Some(&domain.name)).len(), 0);
-                assert_eq!(store.findings(mine, Some(&domain.name)).len(), 0);
-                assert_eq!(
-                    store
-                        .report_rows(mine, &format!("{}/r1/abc", other.root()))
-                        .len(),
-                    0
-                );
+
+        fn only<T>(rows: &[T], tenant: &str, of: impl Fn(&T) -> &str) {
+            assert!(!rows.is_empty());
+            for row in rows {
+                assert_eq!(of(row), tenant, "a row of another tenant leaked");
             }
+        }
+
+        for (mine, other, _my_name, other_name) in [
+            ("acme", "globex", "acme.example", "globex.example"),
+            ("globex", "acme", "globex.example", "acme.example"),
+        ] {
+            let scope = TenantScope::tenant(mine);
+            only(&store.tenants(&scope), mine, |r| &r.id);
+            only(&store.domains(&scope), mine, |r| &r.meta.tenant_id);
+            only(&store.selectors(&scope, None), mine, |r| &r.meta.tenant_id);
+            only(&store.policy_records(&scope, None), mine, |r| {
+                &r.meta.tenant_id
+            });
+            only(&store.reports(&scope, None), mine, |r| &r.meta.tenant_id);
+            let my_report = format!("{mine}/r1/abc");
+            only(&store.report_rows(&scope, &my_report), mine, |r| {
+                &r.meta.tenant_id
+            });
+            only(&store.sender_sources(&scope, None), mine, |r| {
+                &r.meta.tenant_id
+            });
+            only(&store.observations(&scope, None), mine, |r| {
+                &r.meta.tenant_id
+            });
+            only(&store.findings(&scope, None), mine, |r| &r.meta.tenant_id);
+            only(&store.decisions(&scope, None), mine, |r| &r.meta.tenant_id);
+
+            // The other tenant's rows are not reachable by id either.
+            assert!(store
+                .domain(&scope, &format!("{other}/{other_name}"))
+                .is_none());
+            let other_report = format!("{other}/r1/abc");
+            assert!(store.report(&scope, &other_report).is_none());
+            assert!(store.report_rows(&scope, &other_report).is_empty());
+            assert!(store.findings(&scope, Some(other_name)).is_empty());
         }
     }
 
@@ -826,7 +907,7 @@ mod tests {
         store.put(domain("a", "a.example", 10)).unwrap();
         store.put(domain("b", "b.example", 10)).unwrap();
         store.put(domain("c", "c.example", 10)).unwrap();
-        let scope = TenantScope::resolve(&store.all_tenants(), "msp");
+        let scope = store.scope_for("msp");
         let names: Vec<String> = store.domains(&scope).into_iter().map(|d| d.name).collect();
         assert_eq!(names, vec!["a.example", "b.example"]);
     }
@@ -841,14 +922,27 @@ mod tests {
     }
 
     #[test]
-    fn the_raw_report_is_a_content_addressed_blob() {
+    fn the_raw_report_is_a_content_addressed_blob_and_is_scoped() {
         let dir = TempDir::new();
         let mut store = Store::open(&dir.0).unwrap();
+        store
+            .put(tenant("acme", TenantKind::Owner, None, 10))
+            .unwrap();
         let raw =
             b"<feedback><report_metadata><report_id>r1</report_id></report_metadata></feedback>";
         let name = store.put_report_raw(raw).unwrap();
         assert!(name.starts_with("reports/"));
-        assert_eq!(store.report_raw(&name).unwrap(), raw.to_vec());
+        let hash = name.trim_start_matches("reports/");
+        store
+            .put(report("acme", "example.com", "r1", hash, 10))
+            .unwrap();
+        let acme = TenantScope::tenant("acme");
+        assert_eq!(store.report_raw(&acme, &name).unwrap(), raw.to_vec());
+        let globex = TenantScope::tenant("globex");
+        assert!(matches!(
+            store.report_raw(&globex, &name),
+            Err(StoreError::NotFound)
+        ));
         let again = store.put_report_raw(raw).unwrap();
         assert_eq!(name, again, "the same bytes are one blob");
         let other = store.put_report_raw(b"other").unwrap();

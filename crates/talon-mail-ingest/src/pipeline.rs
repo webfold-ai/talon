@@ -113,12 +113,14 @@ pub fn ingest(
     for message in messages {
         receipt.messages += 1;
         let mut durable = false;
+        let mut failed = false;
         for (name, payload) in report_payloads(&message.raw) {
             let analyzed = analyze_bytes(&name, &payload, resolver, None, options.enrich);
-            let source_hosts = source_hosts(&analyzed);
+            let source_facts = source_facts(&analyzed);
             let structures = parse_structures(&name, &payload);
             if structures.is_empty() {
                 receipt.failures += 1;
+                failed = true;
                 continue;
             }
             for structured in structures {
@@ -155,8 +157,10 @@ pub fn ingest(
                         id: format!("{stored_id}/{index}"),
                         meta: meta.clone(),
                         report_id: stored_id.clone(),
+                        source_host: source_facts
+                            .get(&row.source_ip_index)
+                            .and_then(|facts| facts.ptr.clone()),
                         source_ip: row.source_ip,
-                        source_host: source_hosts.get(&row.source_ip_index).cloned(),
                         count: row.count,
                         spf_result: row.spf_result,
                         dkim_result: row.dkim_result,
@@ -170,16 +174,13 @@ pub fn ingest(
 
                 let mut observations = Vec::new();
                 for (index, source) in structured.sources().into_iter().enumerate() {
+                    let facts = source_facts.get(&source).cloned().unwrap_or_default();
                     observations.push(Observation {
                         id: format!("{stored_id}/source/{index}"),
                         meta: meta.clone(),
                         domain: domain.clone(),
                         kind: "sender-source".into(),
-                        value: format!(
-                            "{} ptr={}",
-                            source,
-                            source_hosts.get(&source).cloned().unwrap_or_default()
-                        ),
+                        value: facts.describe(&source),
                         resolver: "report-mailbox".into(),
                     });
                 }
@@ -213,7 +214,10 @@ pub fn ingest(
                 durable = true;
             }
         }
-        if durable {
+        // Seen only when every payload of the message was durable: a message
+        // with one good and one malformed attachment stays unseen so the bad
+        // one is retried, and its good report is already recorded (deduplicated).
+        if durable && !failed {
             mailbox.mark_seen(&message.uid)?;
         }
     }
@@ -224,8 +228,31 @@ fn severity_name(severity: Severity) -> &'static str {
     severity.as_str()
 }
 
-/// The PTR of each source IP the analyzer enriched.
-fn source_hosts(analyzed: &talon_mail_core::Report) -> BTreeMap<String, String> {
+/// What the analyzer measured about one sender IP.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SourceFacts {
+    /// The PTR name.
+    pub ptr: Option<String>,
+    /// The Team Cymru AS number.
+    pub asn: Option<String>,
+    /// The announced origin prefix.
+    pub origin: Option<String>,
+}
+
+impl SourceFacts {
+    /// The one-line form the Observation keeps.
+    pub fn describe(&self, ip: &str) -> String {
+        format!(
+            "{ip} ptr={} asn={} origin={}",
+            self.ptr.as_deref().unwrap_or_default(),
+            self.asn.as_deref().unwrap_or_default(),
+            self.origin.as_deref().unwrap_or_default()
+        )
+    }
+}
+
+/// The enrichment of each source IP, from the analyzer's facts.
+fn source_facts(analyzed: &talon_mail_core::Report) -> BTreeMap<String, SourceFacts> {
     analyzed
         .facts
         .get("sources")
@@ -235,8 +262,21 @@ fn source_hosts(analyzed: &talon_mail_core::Report) -> BTreeMap<String, String> 
                 .iter()
                 .filter_map(|source| {
                     let ip = source.get("source_ip")?.as_str()?;
-                    let ptr = source.get("ptr")?.as_str()?;
-                    Some((ip.to_string(), ptr.to_string()))
+                    let text = |name: &str| {
+                        source
+                            .get(name)
+                            .and_then(|v| v.as_str())
+                            .filter(|v| !v.is_empty())
+                            .map(str::to_string)
+                    };
+                    Some((
+                        ip.to_string(),
+                        SourceFacts {
+                            ptr: text("ptr"),
+                            asn: text("asn"),
+                            origin: text("origin"),
+                        },
+                    ))
                 })
                 .collect()
         })
@@ -627,6 +667,23 @@ mod tests {
     #[test]
     fn a_malformed_report_is_no_structure() {
         assert!(parse_structures("bad.xml", b"<feedback><broken>").is_empty());
+    }
+
+    #[test]
+    fn the_source_facts_keep_the_ptr_the_asn_and_the_origin() {
+        let facts = serde_json::json!({
+            "sources": [
+                {"source_ip": "192.0.2.1", "ptr": "mail.example.com", "asn": "64500", "origin": "192.0.2.0/24"},
+                {"source_ip": "192.0.2.2", "asn": "64501"}
+            ]
+        });
+        let report = talon_mail_core::Report::new("example.com").with_facts(facts);
+        let map = source_facts(&report);
+        assert_eq!(map["192.0.2.1"].ptr.as_deref(), Some("mail.example.com"));
+        assert_eq!(map["192.0.2.1"].asn.as_deref(), Some("64500"));
+        assert_eq!(map["192.0.2.1"].origin.as_deref(), Some("192.0.2.0/24"));
+        assert_eq!(map["192.0.2.2"].ptr, None);
+        assert!(map["192.0.2.1"].describe("192.0.2.1").contains("asn=64500"));
     }
 
     #[test]

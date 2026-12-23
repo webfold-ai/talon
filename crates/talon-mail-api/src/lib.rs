@@ -223,7 +223,7 @@ fn authorized(state: &ApiState, req: &Request) -> std::result::Result<TenantScop
         ));
     };
     let store = state.store();
-    Ok(TenantScope::resolve(&store.all_tenants(), tenant))
+    Ok(store.scope_for(tenant))
 }
 
 fn json_response(status: StatusCode, value: Value) -> Response {

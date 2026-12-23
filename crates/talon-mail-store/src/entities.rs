@@ -192,7 +192,7 @@ pub struct Report {
 /// One row of a report.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportRow {
-    /// `report_id/source_ip/header_from/index`.
+    /// `<report stored id>/index`: the report's stored id and the row's position in it.
     pub id: String,
     /// Provenance.
     pub meta: RowMeta,
