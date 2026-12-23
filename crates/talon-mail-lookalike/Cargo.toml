@@ -1,0 +1,15 @@
+[package]
+name = "talon-mail-lookalike"
+description = "Lookalike domain candidate generator, registration state and reverse match"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+talon-mail-core = { workspace = true }
+idna = { workspace = true }
+unicode-security = { workspace = true }
+serde_json = { workspace = true }

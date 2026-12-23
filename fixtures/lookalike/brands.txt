@@ -1,0 +1,4 @@
+# Three brands, for lookalike check --against.
+example.com
+example.org
+example.net

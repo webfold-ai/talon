@@ -1,0 +1,20 @@
+From: Alice Example <alice@acme.example>
+To: Bob Remote <bob@remote.example>
+Subject: PGP encrypted
+Date: Mon, 1 Dec 2025 10:45:00 +0000
+Message-ID: <pgp-enc-1@acme.example>
+MIME-Version: 1.0
+Content-Type: multipart/encrypted; protocol="application/pgp-encrypted"; boundary="pgp-enc"
+
+--pgp-enc
+Content-Type: application/pgp-encrypted
+
+Version: 1
+--pgp-enc
+Content-Type: application/octet-stream; name="encrypted.asc"
+
+-----BEGIN PGP MESSAGE-----
+
+hQEMAexample
+-----END PGP MESSAGE-----
+--pgp-enc--

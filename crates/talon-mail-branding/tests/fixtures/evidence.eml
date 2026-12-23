@@ -1,0 +1,12 @@
+Received: from mx.sender.example (mx.sender.example [192.0.2.10]) by acme.example with ESMTPS id abc123; Mon, 1 Dec 2025 09:59:00 +0000
+Authentication-Results: acme.example; spf=pass smtp.mailfrom=sender.example; dkim=pass header.d=sender.example; dmarc=pass
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=sender.example; s=sel; h=from:to:subject:date; bh=AAAA; b=BBBB
+From: Carol Sender <carol@sender.example>
+To: Alice Example <alice@acme.example>
+Subject: Evidence headers
+Date: Mon, 1 Dec 2025 09:58:00 +0000
+Message-ID: <evidence-1@sender.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+A relayed message carrying its trace and authentication evidence.

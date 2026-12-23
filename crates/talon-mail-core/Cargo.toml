@@ -1,0 +1,22 @@
+[package]
+name = "talon-mail-core"
+description = "Finding model, DNS resolver seam, fetcher seam and output writers for Talon Mail"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+hickory-resolver = { workspace = true }
+ureq = { workspace = true }
+idna = { workspace = true }
+# The one rule form: a mail finding is carried through talon's own SecRule
+# instead of a second finding engine. A path dependency because the workspace
+# root package is the library (publish = false, so no registry version exists).
+talon = { path = "../.." }
