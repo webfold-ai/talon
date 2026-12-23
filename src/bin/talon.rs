@@ -156,6 +156,9 @@ impl SARuleCorpus {
     pub fn len(&self) -> usize {
         self.rules.len()
     }
+    pub fn is_empty(&self) -> bool {
+        self.rules.is_empty()
+    }
     pub fn required_score(&self) -> f64 {
         self.required_score
     }
@@ -384,6 +387,9 @@ pub struct NdbCorpus {
 impl NdbCorpus {
     pub fn len(&self) -> usize {
         self.rules.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.rules.is_empty()
     }
 }
 
@@ -646,6 +652,9 @@ pub struct LdbCorpus {
 impl LdbCorpus {
     pub fn len(&self) -> usize {
         self.rules.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.rules.is_empty()
     }
 }
 
@@ -931,19 +940,33 @@ async fn open_quarantine_db(path: &Path) -> Result<SharedQuarantineDb> {
     Ok(Arc::new(std::sync::Mutex::new(QuarantineDb::load(path)?)))
 }
 
-/// Insert one quarantine row. Returns the row id.
-async fn insert_quarantine_row(
-    db: &SharedQuarantineDb,
+/// One quarantine row as the SMTP session already holds it: the insert's
+/// arguments grouped so the call reads as a row, not a positional list.
+struct QuarantineInsert<'a> {
     ts_unix: u64,
-    md5: &str,
-    from: &str,
-    rcpts: &[String],
-    verdict: &str,
-    reason: &str,
-    peer: &str,
+    md5: &'a str,
+    from: &'a str,
+    rcpts: &'a [String],
+    verdict: &'a str,
+    reason: &'a str,
+    peer: &'a str,
     body_len: usize,
-    body_path: Option<&Path>,
-) -> Result<i64> {
+    body_path: Option<&'a Path>,
+}
+
+/// Insert one quarantine row. Returns the row id.
+async fn insert_quarantine_row(db: &SharedQuarantineDb, row: QuarantineInsert<'_>) -> Result<i64> {
+    let QuarantineInsert {
+        ts_unix,
+        md5,
+        from,
+        rcpts,
+        verdict,
+        reason,
+        peer,
+        body_len,
+        body_path,
+    } = row;
     let rcpts_json = serde_json::to_string(rcpts).context("encoding rcpts")?;
     let body_path_str = body_path.map(|p| p.to_string_lossy().into_owned());
     let mut guard = db.lock().unwrap();
@@ -972,7 +995,7 @@ async fn insert_quarantine_row(
 async fn list_quarantine_db(db: &SharedQuarantineDb) -> Result<Vec<QuarantineRow>> {
     let guard = db.lock().unwrap();
     let mut rows: Vec<QuarantineRow> = guard.rows.iter().map(|(_, row)| row.clone()).collect();
-    rows.sort_by(|a, b| b.ts_unix.cmp(&a.ts_unix));
+    rows.sort_by_key(|a| std::cmp::Reverse(a.ts_unix));
     rows.truncate(1000);
     Ok(rows)
 }
@@ -1016,7 +1039,6 @@ async fn serve_admin(listen: &str, db: &Path) -> Result<()> {
 }
 
 async fn handle_admin_conn(mut stream: TcpStream, db: SharedQuarantineDb) -> Result<()> {
-    use tokio::io::AsyncWriteExt;
     let mut head = [0u8; 4096];
     let n = tokio::io::AsyncReadExt::read(&mut stream, &mut head)
         .await
@@ -1222,8 +1244,8 @@ fn list_quarantine(qdir: &Path) -> Result<()> {
         return Ok(());
     }
     println!(
-        "{:<20}  {:<32}  {:<30}  {:>8}  {}",
-        "timestamp_unix", "md5", "from", "body_len", "rcpts"
+        "{:<20}  {:<32}  {:<30}  {:>8}  rcpts",
+        "timestamp_unix", "md5", "from", "body_len"
     );
     for path in entries {
         let bytes = match std::fs::read(&path) {
@@ -1368,8 +1390,20 @@ async fn pmg_ehlo_reply(stream: &mut TcpStream, host: &str) -> Result<()> {
     Ok(())
 }
 
-async fn handle_pmg_session(
-    mut stream: TcpStream,
+/// The pmg-smtp-filter's start-up configuration, as the CLI parsed it.
+struct PmgConfig {
+    corpus: HashSet<String>,
+    rule_corpus: Option<SARuleCorpus>,
+    ndb_corpus: Option<NdbCorpus>,
+    ldb_corpus: Option<LdbCorpus>,
+    downstream: Option<String>,
+    quarantine_dir: Option<PathBuf>,
+    quarantine_db_path: Option<PathBuf>,
+}
+
+/// One accepted connection's shared state, cloned into each spawned session.
+#[derive(Clone)]
+struct PmgSession {
     corpus: Arc<HashSet<String>>,
     rule_corpus: Option<Arc<SARuleCorpus>>,
     ndb_corpus: Option<Arc<NdbCorpus>>,
@@ -1377,8 +1411,22 @@ async fn handle_pmg_session(
     downstream: Option<Arc<String>>,
     quarantine_dir: Option<Arc<PathBuf>>,
     quarantine_db: Option<SharedQuarantineDb>,
+}
+
+async fn handle_pmg_session(
+    mut stream: TcpStream,
+    session: PmgSession,
     peer: String,
 ) -> Result<()> {
+    let PmgSession {
+        corpus,
+        rule_corpus,
+        ndb_corpus,
+        ldb_corpus,
+        downstream,
+        quarantine_dir,
+        quarantine_db,
+    } = session;
     stream.write_all(PMG_GREETING).await?;
 
     let mut receiver = RequestReceiver::default();
@@ -1485,15 +1533,17 @@ async fn handle_pmg_session(
                                 let ts = unix_ts();
                                 match insert_quarantine_row(
                                     db,
-                                    ts,
-                                    &msg_hash,
-                                    &from,
-                                    &rcpts,
-                                    "Malicious",
-                                    &reason,
-                                    &peer,
-                                    owned_body.len(),
-                                    body_path.as_deref(),
+                                    QuarantineInsert {
+                                        ts_unix: ts,
+                                        md5: &msg_hash,
+                                        from: &from,
+                                        rcpts: &rcpts,
+                                        verdict: "Malicious",
+                                        reason: &reason,
+                                        peer: &peer,
+                                        body_len: owned_body.len(),
+                                        body_path: body_path.as_deref(),
+                                    },
                                 )
                                 .await
                                 {
@@ -1601,65 +1651,49 @@ async fn handle_pmg_session(
     Ok(())
 }
 
-async fn serve_pmg(
-    addr: &str,
-    corpus: HashSet<String>,
-    rule_corpus: Option<SARuleCorpus>,
-    ndb_corpus: Option<NdbCorpus>,
-    ldb_corpus: Option<LdbCorpus>,
-    downstream: Option<String>,
-    quarantine_dir: Option<PathBuf>,
-    quarantine_db_path: Option<PathBuf>,
-) -> Result<()> {
-    let corpus = Arc::new(corpus);
-    let rule_corpus = rule_corpus.map(Arc::new);
-    let ndb_corpus = ndb_corpus.map(Arc::new);
-    let ldb_corpus = ldb_corpus.map(Arc::new);
-    let downstream = downstream.map(Arc::new);
-    let quarantine_dir = quarantine_dir.map(Arc::new);
-    let quarantine_db = match quarantine_db_path.as_ref() {
-        Some(p) => Some(open_quarantine_db(p).await?),
-        None => None,
+async fn serve_pmg(addr: &str, config: PmgConfig) -> Result<()> {
+    let PmgConfig {
+        corpus,
+        rule_corpus,
+        ndb_corpus,
+        ldb_corpus,
+        downstream,
+        quarantine_dir,
+        quarantine_db_path,
+    } = config;
+    let session = PmgSession {
+        corpus: Arc::new(corpus),
+        rule_corpus: rule_corpus.map(Arc::new),
+        ndb_corpus: ndb_corpus.map(Arc::new),
+        ldb_corpus: ldb_corpus.map(Arc::new),
+        downstream: downstream.map(Arc::new),
+        quarantine_dir: quarantine_dir.map(Arc::new),
+        quarantine_db: match quarantine_db_path.as_ref() {
+            Some(p) => Some(open_quarantine_db(p).await?),
+            None => None,
+        },
     };
 
     let listener = TcpListener::bind(addr)
         .await
         .with_context(|| format!("binding pmg socket on {addr}"))?;
     tracing::info!(
-        addr = %addr, corpus_size = corpus.len(),
-        rule_corpus_size = rule_corpus.as_ref().map(|r| r.len()).unwrap_or(0),
-        ndb_corpus_size = ndb_corpus.as_ref().map(|r| r.len()).unwrap_or(0),
-        ldb_corpus_size = ldb_corpus.as_ref().map(|r| r.len()).unwrap_or(0),
-        downstream = ?downstream.as_ref().map(|a| a.as_str()),
-        quarantine_dir = ?quarantine_dir.as_ref().map(|p| p.display().to_string()),
+        addr = %addr, corpus_size = session.corpus.len(),
+        rule_corpus_size = session.rule_corpus.as_ref().map(|r| r.len()).unwrap_or(0),
+        ndb_corpus_size = session.ndb_corpus.as_ref().map(|r| r.len()).unwrap_or(0),
+        ldb_corpus_size = session.ldb_corpus.as_ref().map(|r| r.len()).unwrap_or(0),
+        downstream = ?session.downstream.as_ref().map(|a| a.as_str()),
+        quarantine_dir = ?session.quarantine_dir.as_ref().map(|p| p.display().to_string()),
         quarantine_db = ?quarantine_db_path.as_ref().map(|p| p.display().to_string()),
         "talon pmg-smtp-filter listening"
     );
 
     loop {
         let (stream, peer) = listener.accept().await?;
-        let corpus = corpus.clone();
-        let rule_corpus = rule_corpus.clone();
-        let ndb_corpus = ndb_corpus.clone();
-        let ldb_corpus = ldb_corpus.clone();
-        let downstream = downstream.clone();
-        let quarantine_dir = quarantine_dir.clone();
-        let quarantine_db = quarantine_db.clone();
+        let session = session.clone();
         let peer = peer.to_string();
         tokio::spawn(async move {
-            if let Err(e) = handle_pmg_session(
-                stream,
-                corpus,
-                rule_corpus,
-                ndb_corpus,
-                ldb_corpus,
-                downstream,
-                quarantine_dir,
-                quarantine_db,
-                peer.clone(),
-            )
-            .await
-            {
+            if let Err(e) = handle_pmg_session(stream, session, peer.clone()).await {
                 tracing::warn!(?e, %peer, "pmg session error");
             }
         });
@@ -1721,18 +1755,6 @@ fn usage() -> ! {
     );
     eprintln!("                                      SQL engine - see talon.rs's module doc)");
     std::process::exit(64);
-}
-
-fn parse_listen_flag(args: &[String]) -> String {
-    let mut iter = args.iter();
-    while let Some(a) = iter.next() {
-        if a == "--listen" {
-            if let Some(v) = iter.next() {
-                return v.clone();
-            }
-        }
-    }
-    "127.0.0.1:11332".to_string()
 }
 
 fn parse_corpus_flag(args: &[String]) -> Result<Option<PathBuf>> {
@@ -1904,13 +1926,15 @@ async fn main() -> Result<()> {
             );
             serve_pmg(
                 &listen,
-                corpus,
-                rule_corpus,
-                ndb_corpus,
-                ldb_corpus,
-                downstream,
-                quarantine_dir,
-                quarantine_db,
+                PmgConfig {
+                    corpus,
+                    rule_corpus,
+                    ndb_corpus,
+                    ldb_corpus,
+                    downstream,
+                    quarantine_dir,
+                    quarantine_db_path: quarantine_db,
+                },
             )
             .await
         }
@@ -1984,109 +2008,6 @@ async fn main() -> Result<()> {
         }
         Some("sec") => dispatch(&args[2..]).await,
         _ => usage(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn fixture(name: &str) -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("tests")
-            .join("fixtures")
-            .join("mail")
-            .join(name)
-    }
-
-    /// Original synthetic fixtures exercise hash, hex-signature, boolean-logic and
-    /// weighted-score corpora without requiring an external signature database.
-    #[tokio::test]
-    async fn hdb_flags_the_known_synthetic_hash() {
-        let corpus = parse_cvd(&fixture("sample.hdb")).unwrap();
-        let bytes = std::fs::read(fixture("payload.txt")).unwrap();
-        let verdict = scan_message(&bytes, Some(&corpus), None, None, None)
-            .await
-            .unwrap();
-        assert!(matches!(verdict, Verdict::Malicious), "{verdict:?}");
-    }
-
-    #[tokio::test]
-    async fn ndb_hex_signature_matches_the_synthetic_prefix() {
-        let corpus = parse_ndb(&fixture("sample.ndb")).unwrap();
-        let bytes = std::fs::read(fixture("payload.txt")).unwrap();
-        let verdict = scan_message(&bytes, None, None, Some(&corpus), None)
-            .await
-            .unwrap();
-        assert!(matches!(verdict, Verdict::Malicious), "{verdict:?}");
-    }
-
-    #[tokio::test]
-    async fn ldb_logical_and_of_three_subsigs_fires() {
-        let corpus = parse_ldb(&fixture("sample.ldb")).unwrap();
-        let bytes = std::fs::read(fixture("payload.txt")).unwrap();
-        let verdict = scan_message(&bytes, None, None, None, Some(&corpus))
-            .await
-            .unwrap();
-        assert!(matches!(verdict, Verdict::Malicious), "{verdict:?}");
-    }
-
-    #[tokio::test]
-    async fn cf_score_stays_under_threshold_on_a_synthetic_notice() {
-        // The notice has no matching body marker, so its score stays below 5.0.
-        let corpus = parse_sa_rules(&fixture("sample.cf")).unwrap();
-        let bytes = std::fs::read(fixture("notice.eml")).unwrap();
-        let verdict = scan_message(&bytes, None, Some(&corpus), None, None)
-            .await
-            .unwrap();
-        assert!(matches!(verdict, Verdict::Benign), "{verdict:?}");
-    }
-
-    #[tokio::test]
-    async fn cf_score_over_threshold_is_malicious() {
-        let corpus = parse_sa_rules(&fixture("sample.cf")).unwrap();
-        let bytes = std::fs::read(fixture("payload.txt")).unwrap();
-        let verdict = scan_message(&bytes, None, Some(&corpus), None, None)
-            .await
-            .unwrap();
-        assert!(matches!(verdict, Verdict::Malicious), "{verdict:?}");
-    }
-
-    #[tokio::test]
-    async fn clean_content_is_benign_across_all_four_corpora_at_once() {
-        let hdb = parse_cvd(&fixture("sample.hdb")).unwrap();
-        let cf = parse_sa_rules(&fixture("sample.cf")).unwrap();
-        let ndb = parse_ndb(&fixture("sample.ndb")).unwrap();
-        let ldb = parse_ldb(&fixture("sample.ldb")).unwrap();
-        let bytes = b"This is a perfectly ordinary, benign business email about quarterly reports."
-            .to_vec();
-        let verdict = scan_message(&bytes, Some(&hdb), Some(&cf), Some(&ndb), Some(&ldb))
-            .await
-            .unwrap();
-        assert!(matches!(verdict, Verdict::Benign), "{verdict:?}");
-    }
-
-    #[tokio::test]
-    async fn synthetic_payload_fires_across_all_four_corpora_bound_together() {
-        let hdb = parse_cvd(&fixture("sample.hdb")).unwrap();
-        let cf = parse_sa_rules(&fixture("sample.cf")).unwrap();
-        let ndb = parse_ndb(&fixture("sample.ndb")).unwrap();
-        let ldb = parse_ldb(&fixture("sample.ldb")).unwrap();
-        let bytes = std::fs::read(fixture("payload.txt")).unwrap();
-        let verdict = scan_message(&bytes, Some(&hdb), Some(&cf), Some(&ndb), Some(&ldb))
-            .await
-            .unwrap();
-        assert!(matches!(verdict, Verdict::Malicious), "{verdict:?}");
-    }
-
-    /// No corpus bound at all → `Unresolved`, computed with no external process and no
-    /// dependency on any evaluator binary being present on disk: an unbound oracle
-    /// does not synthesise a verdict, but it must not hard-fail to produce one.
-    #[tokio::test]
-    async fn no_corpus_bound_is_unresolved_not_an_error() {
-        let bytes = std::fs::read(fixture("payload.txt")).unwrap();
-        let verdict = scan_message(&bytes, None, None, None, None).await.unwrap();
-        assert!(matches!(verdict, Verdict::Unresolved), "{verdict:?}");
     }
 }
 
@@ -2451,5 +2372,108 @@ async fn dispatch_cmd(cmd: &str, rest: &[String]) -> Result<()> {
             println!("{USAGE}");
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture(name: &str) -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join("fixtures")
+            .join("mail")
+            .join(name)
+    }
+
+    /// Original synthetic fixtures exercise hash, hex-signature, boolean-logic and
+    /// weighted-score corpora without requiring an external signature database.
+    #[tokio::test]
+    async fn hdb_flags_the_known_synthetic_hash() {
+        let corpus = parse_cvd(&fixture("sample.hdb")).unwrap();
+        let bytes = std::fs::read(fixture("payload.txt")).unwrap();
+        let verdict = scan_message(&bytes, Some(&corpus), None, None, None)
+            .await
+            .unwrap();
+        assert!(matches!(verdict, Verdict::Malicious), "{verdict:?}");
+    }
+
+    #[tokio::test]
+    async fn ndb_hex_signature_matches_the_synthetic_prefix() {
+        let corpus = parse_ndb(&fixture("sample.ndb")).unwrap();
+        let bytes = std::fs::read(fixture("payload.txt")).unwrap();
+        let verdict = scan_message(&bytes, None, None, Some(&corpus), None)
+            .await
+            .unwrap();
+        assert!(matches!(verdict, Verdict::Malicious), "{verdict:?}");
+    }
+
+    #[tokio::test]
+    async fn ldb_logical_and_of_three_subsigs_fires() {
+        let corpus = parse_ldb(&fixture("sample.ldb")).unwrap();
+        let bytes = std::fs::read(fixture("payload.txt")).unwrap();
+        let verdict = scan_message(&bytes, None, None, None, Some(&corpus))
+            .await
+            .unwrap();
+        assert!(matches!(verdict, Verdict::Malicious), "{verdict:?}");
+    }
+
+    #[tokio::test]
+    async fn cf_score_stays_under_threshold_on_a_synthetic_notice() {
+        // The notice has no matching body marker, so its score stays below 5.0.
+        let corpus = parse_sa_rules(&fixture("sample.cf")).unwrap();
+        let bytes = std::fs::read(fixture("notice.eml")).unwrap();
+        let verdict = scan_message(&bytes, None, Some(&corpus), None, None)
+            .await
+            .unwrap();
+        assert!(matches!(verdict, Verdict::Benign), "{verdict:?}");
+    }
+
+    #[tokio::test]
+    async fn cf_score_over_threshold_is_malicious() {
+        let corpus = parse_sa_rules(&fixture("sample.cf")).unwrap();
+        let bytes = std::fs::read(fixture("payload.txt")).unwrap();
+        let verdict = scan_message(&bytes, None, Some(&corpus), None, None)
+            .await
+            .unwrap();
+        assert!(matches!(verdict, Verdict::Malicious), "{verdict:?}");
+    }
+
+    #[tokio::test]
+    async fn clean_content_is_benign_across_all_four_corpora_at_once() {
+        let hdb = parse_cvd(&fixture("sample.hdb")).unwrap();
+        let cf = parse_sa_rules(&fixture("sample.cf")).unwrap();
+        let ndb = parse_ndb(&fixture("sample.ndb")).unwrap();
+        let ldb = parse_ldb(&fixture("sample.ldb")).unwrap();
+        let bytes = b"This is a perfectly ordinary, benign business email about quarterly reports."
+            .to_vec();
+        let verdict = scan_message(&bytes, Some(&hdb), Some(&cf), Some(&ndb), Some(&ldb))
+            .await
+            .unwrap();
+        assert!(matches!(verdict, Verdict::Benign), "{verdict:?}");
+    }
+
+    #[tokio::test]
+    async fn synthetic_payload_fires_across_all_four_corpora_bound_together() {
+        let hdb = parse_cvd(&fixture("sample.hdb")).unwrap();
+        let cf = parse_sa_rules(&fixture("sample.cf")).unwrap();
+        let ndb = parse_ndb(&fixture("sample.ndb")).unwrap();
+        let ldb = parse_ldb(&fixture("sample.ldb")).unwrap();
+        let bytes = std::fs::read(fixture("payload.txt")).unwrap();
+        let verdict = scan_message(&bytes, Some(&hdb), Some(&cf), Some(&ndb), Some(&ldb))
+            .await
+            .unwrap();
+        assert!(matches!(verdict, Verdict::Malicious), "{verdict:?}");
+    }
+
+    /// No corpus bound at all → `Unresolved`, computed with no external process and no
+    /// dependency on any evaluator binary being present on disk: an unbound oracle
+    /// does not synthesise a verdict, but it must not hard-fail to produce one.
+    #[tokio::test]
+    async fn no_corpus_bound_is_unresolved_not_an_error() {
+        let bytes = std::fs::read(fixture("payload.txt")).unwrap();
+        let verdict = scan_message(&bytes, None, None, None, None).await.unwrap();
+        assert!(matches!(verdict, Verdict::Unresolved), "{verdict:?}");
     }
 }
