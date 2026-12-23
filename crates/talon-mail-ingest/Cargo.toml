@@ -1,0 +1,21 @@
+[package]
+name = "talon-mail-ingest"
+description = "The report mailbox reader and the ingest pipeline: fetch, parse, deduplicate, enrich, persist"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+talon-mail-core = { workspace = true }
+talon-mail-report = { workspace = true }
+talon-mail-store = { workspace = true }
+mail-parser = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+flate2 = { workspace = true }
+zip = { workspace = true }
+ureq = { workspace = true }
