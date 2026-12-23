@@ -1,0 +1,151 @@
+{
+  "components": {
+    "securitySchemes": {
+      "tenantToken": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "The tenant-scoped JSON API over the mail record. Every read is inside the caller's tenant scope; a foreign id is not-found.",
+    "title": "Talon Mail tenant API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/v1/assessments": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "the tenant's rows"
+          },
+          "401": {
+            "description": "no or unknown bearer token"
+          },
+          "404": {
+            "description": "not found in this tenant"
+          }
+        },
+        "summary": "Control-family assessment rows for a GRC collector"
+      }
+    },
+    "/v1/domains": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "the tenant's rows"
+          },
+          "401": {
+            "description": "no or unknown bearer token"
+          },
+          "404": {
+            "description": "not found in this tenant"
+          }
+        },
+        "summary": "The tenant's domains and each one's last policy records"
+      }
+    },
+    "/v1/domains/{id}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "the tenant's rows"
+          },
+          "401": {
+            "description": "no or unknown bearer token"
+          },
+          "404": {
+            "description": "not found in this tenant"
+          }
+        },
+        "summary": "One domain by id, not-found when foreign"
+      }
+    },
+    "/v1/findings": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "the tenant's rows"
+          },
+          "401": {
+            "description": "no or unknown bearer token"
+          },
+          "404": {
+            "description": "not found in this tenant"
+          }
+        },
+        "summary": "The tenant's findings"
+      }
+    },
+    "/v1/reports": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "the tenant's rows"
+          },
+          "401": {
+            "description": "no or unknown bearer token"
+          },
+          "404": {
+            "description": "not found in this tenant"
+          }
+        },
+        "summary": "The tenant's reports"
+      }
+    },
+    "/v1/reports/{id}": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "the tenant's rows"
+          },
+          "401": {
+            "description": "no or unknown bearer token"
+          },
+          "404": {
+            "description": "not found in this tenant"
+          }
+        },
+        "summary": "One report and its rows, not-found when foreign"
+      }
+    },
+    "/v1/rollups": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "the tenant's rows"
+          },
+          "401": {
+            "description": "no or unknown bearer token"
+          },
+          "404": {
+            "description": "not found in this tenant"
+          }
+        },
+        "summary": "Pass/fail rollups per window"
+      }
+    },
+    "/v1/sources": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "the tenant's rows"
+          },
+          "401": {
+            "description": "no or unknown bearer token"
+          },
+          "404": {
+            "description": "not found in this tenant"
+          }
+        },
+        "summary": "The per-source sender table"
+      }
+    }
+  },
+  "security": [
+    {
+      "tenantToken": []
+    }
+  ]
+}

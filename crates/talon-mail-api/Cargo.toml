@@ -1,0 +1,22 @@
+[package]
+name = "talon-mail-api"
+description = "The tenant-scoped HTTP JSON API over the mail record: domains, findings, reports, sources, rollups and assessment rows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+talon-mail-core = { workspace = true }
+talon-mail-store = { workspace = true }
+talon-mail-rollup = { workspace = true }
+servelet-core = { workspace = true }
+servelet-router = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
