@@ -22,7 +22,6 @@ Vet untrusted agent skills, repositories and payloads before you run them. talon
 | `talon-scan` | `src/bin/talon-scan.rs` | The CLI over the tree scanner and the web scanner, with `--rules`, `--no-builtin`, `--max-bytes`, `--baseline`, `--fail-on`, `--today` and `--disclosure-contacts`. |
 | `skill-scan` | `src/bin/skill-scan.rs` | Static quality and security gate for agent skill directories; JSON Lines or `--text`, `--overlap-threshold`, `--fail-on`. |
 | `talon` (feature `mail`) | `src/bin/talon.rs` | Mail-security adapter: `serve-pmg` SMTP filter, the four corpora, the quarantine store, and `talon sec` for the library's faces from a shell. |
-| Talon Mail (workspace members) | `crates/talon-mail-*` | The mail-authentication platform: SPF, DKIM, DMARC, MTA-STS, TLS-RPT and BIMI checkers and generators, report analysis, offline mail testing, DNS blocklists, the composed health scorecard, lookalike domains, the `talon-mail` CLI and the branding renderer. See [docs/mail-tools.md](docs/mail-tools.md), [docs/mail-findings.md](docs/mail-findings.md) and [docs/mail-design.md](docs/mail-design.md). |
 
 ## Quick start
 
@@ -193,29 +192,6 @@ talon serve-admin --listen 127.0.0.1:8080 --db <db>   # GET /quarantine, POST /q
 The quarantine is a store, not a sandbox: nothing executes the message.
 
 `talon sec <args>` exposes the library's other faces from the shell (`detect`, `query`, `observe`, `enforce`, `respond`, `ingest`, `scan`, `edr`, `check`, `normalize`, `grammar`, `lint`, `seal`, `unseal`, `comply`); run `talon` with no arguments for the list. The adapter carries no separate licence terms: Apache-2.0, the same as the crate.
-
-## Talon Mail (the workspace members)
-
-The mail-authentication platform lives in this workspace as the `talon-mail-*`
-crates under `crates/`: the checkers and generators for SPF, DKIM, DMARC,
-MTA-STS, TLS-RPT and BIMI, DMARC and TLS-RPT report analysis, offline mail
-testing, DNS blocklists, the composed health scorecard, lookalike-domain
-analysis, the `talon-mail` CLI and the branding renderer
-(`talon-mail-branding`). The root package `talon` stays the rule engine: every
-mail finding is carried through the same `SecRule` form, so there is one
-rule-firing implementation, not two.
-
-```sh
-cargo build --release -p talon-mail-cli        # the sixteen tools in ./target/release/talon-mail
-cargo test --workspace                        # every member plus the root package
-```
-
-Bare `cargo` commands at the root still act on the `talon` package alone
-(`default-members`), so the quick start above is unchanged. The repository pins
-its toolchain in `rust-toolchain.toml`: the declared MSRV (`rust-version` in the
-workspace package), with rustfmt and clippy. [docs/mail-design.md](docs/mail-design.md)
-is the product design (the record, tenancy, hook options, the archive and the
-consumer contracts).
 
 ## Build and test
 

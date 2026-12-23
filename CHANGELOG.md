@@ -1,10 +1,4 @@
 # Changelog
-## [Unreleased]
-
-### Features
-
-- **mail:** the mail-authentication platform moves in as the `talon-mail-*` workspace members (Orca item 845): the sixteen tools, the branding renderer, the Talon Mail design document, and every mail finding carried through the one `SecRule` form
-
 ## [0.2.0] - 2026-12-22
 
 ### Features
