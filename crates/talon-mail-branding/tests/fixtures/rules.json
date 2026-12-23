@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "tenant": "acme.example",
+  "domains": ["acme.example"],
+  "attributes": ["pronouns"],
+  "templates": [
+    {
+      "id": "sig",
+      "text": "--\n{{name}} | {{title}}\n{{company}}",
+      "html": "<p>--<br><b>{{name}}</b> | {{title}}<br>{{company}}</p>"
+    },
+    {
+      "id": "sig-logo",
+      "text": "--\n{{name}} | {{title}}",
+      "html": "<p><img src=\"cid:logo\" alt=\"ACME\"> <b>{{name}}</b> | {{title}}</p>",
+      "images": [
+        {
+          "content_type": "image/gif",
+          "cid": "logo",
+          "data_base64": "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="
+        }
+      ]
+    },
+    {
+      "id": "banner",
+      "text": "[EXTERNAL] This message came from outside acme.example.",
+      "html": "<div class=\"talon-mail-banner\">EXTERNAL: this message came from outside acme.example.</div>"
+    },
+    {
+      "id": "disc-au",
+      "text": "ACME Pty Ltd, Australia. Confidential.",
+      "html": "<p class=\"talon-mail-disclaimer\">ACME Pty Ltd, Australia. Confidential.</p>"
+    },
+    {
+      "id": "disc-default",
+      "text": "ACME. Confidential.",
+      "html": "<p class=\"talon-mail-disclaimer\">ACME. Confidential.</p>"
+    }
+  ],
+  "signatures": [
+    {
+      "id": "group-sales",
+      "template": "sig-logo",
+      "priority": 10,
+      "sender_group": "sales"
+    },
+    {
+      "id": "keyword-invoice",
+      "template": "sig",
+      "priority": 5,
+      "subject_keywords": ["invoice"]
+    },
+    {
+      "id": "campaign-xmas",
+      "template": "sig",
+      "priority": 20,
+      "active_from": "2026-12-01",
+      "active_until": "2026-12-31"
+    },
+    {
+      "id": "default",
+      "template": "sig",
+      "priority": 0
+    }
+  ],
+  "banners": [
+    {
+      "id": "external-unauth",
+      "template": "banner",
+      "priority": 10,
+      "on_auth_failure": true,
+      "allow_senders": ["partner.example"]
+    }
+  ],
+  "disclaimers": [
+    { "id": "disc-au", "template": "disc-au", "region": "AU" },
+    { "id": "disc-default", "template": "disc-default", "tenant_default": true }
+  ]
+}

@@ -1,0 +1,17 @@
+[package]
+name = "talon-mail-mailtest"
+description = "Offline evaluation of an eml: SPF, DKIM, DMARC, ARC and header signals"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+talon-mail-core = { workspace = true }
+talon-mail-lookalike = { workspace = true }
+mail-auth = { workspace = true }
+mail-parser = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }

@@ -1,0 +1,12 @@
+From: Alice Example <alice@acme.example>
+To: Bob Remote <bob@remote.example>
+Subject: S/MIME enveloped
+Date: Mon, 1 Dec 2025 10:50:00 +0000
+Message-ID: <smime-env-1@acme.example>
+MIME-Version: 1.0
+Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name="smime.p7m"
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="smime.p7m"
+
+MIIBmQYJKoZIhvcNAQcDoIIBijCCAYYCAQAxggEXMIIBEwIBADBNMEUxJTAjBgNV
+BAoMHEV4YW1wbGUgT3JnYW5pc2F0aW9uMQswCQYDVQQGEwJBVTETMBEGA1UECAwK

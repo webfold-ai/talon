@@ -1,0 +1,22 @@
+From: Alice Example <alice@acme.example>
+To: Bob Remote <bob@remote.example>
+Subject: Signed and sealed
+Date: Mon, 1 Dec 2025 10:15:00 +0000
+Message-ID: <signed-1@acme.example>
+MIME-Version: 1.0
+Content-Type: multipart/signed; micalg=sha-256; protocol="application/pkcs7-signature"; boundary="signed-boundary"
+
+--signed-boundary
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+The signed payload stays byte for byte.
+--signed-boundary
+Content-Type: application/pkcs7-signature; name="smime.p7s"
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="smime.p7s"
+
+MIIBmQYJKoZIhvcNAQcCoIIBijCCAYYCAQExDzANBglghkgBZQMEAgEFADALBgkq
+hkiG9w0BBwGgggFRMIIBTTCCATOgAwIBAjELMAkGA1UEBhMCQVUxEzARBgNVBAgM
+Ck15U3RhdGExFTATBgNVBAoMDE15T3JnYW5pc2F0aW9u
+--signed-boundary--

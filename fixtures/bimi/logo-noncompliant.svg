@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50">
+  <script>alert(1)</script>
+  <text x="10" y="20">Brand</text>
+  <foreignObject width="10" height="10"/>
+  <image href="https://example.com/bitmap.png" width="10" height="10"/>
+</svg>

@@ -1,0 +1,31 @@
+{
+  "organization-name": "Example",
+  "date-range": {
+    "start-datetime": "2026-12-22T00:00:00Z",
+    "end-datetime": "2026-12-23T00:00:00Z"
+  },
+  "contact-info": "mailto:tls@example.com",
+  "report-id": "20261223T000000Z_example.com",
+  "policies": [
+    {
+      "policy": {
+        "policy-type": "sts",
+        "policy-string": ["version: STSv1", "mode: enforce", "mx: mx.example.com", "max_age: 604800"],
+        "domain": "example.com",
+        "mx-host": ["mx.example.com"]
+      },
+      "summary": {
+        "total-successful-session-count": 10,
+        "total-failure-session-count": 2
+      },
+      "failure-details": [
+        {
+          "result-type": "certificate-expired",
+          "sending-mta-ip": "192.0.2.20",
+          "receiving-mx-hostname": "mx.example.com",
+          "failed-session-count": 2
+        }
+      ]
+    }
+  ]
+}

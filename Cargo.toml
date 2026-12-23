@@ -61,3 +61,69 @@ path = "src/bin/skill-scan.rs"
 [[bin]]
 name = "talon-scan"
 path = "src/bin/talon-scan.rs"
+
+# The Talon Mail members. The root package above stays `talon` with its own
+# bins, features and behaviour; these crates are the mail-authentication
+# platform, moved in from their former repository and renamed into the
+# `talon-mail-*` family. `publish = false` on the root and on every member:
+# nothing here is published until the owner decides on exposure.
+[workspace]
+resolver = "2"
+# Bare cargo commands at the root keep acting on the `talon` package alone,
+# exactly as before the members existed; `--workspace` covers all of them.
+default-members = ["."]
+members = [
+    "crates/talon-mail-core",
+    "crates/talon-mail-dmarc",
+    "crates/talon-mail-spf",
+    "crates/talon-mail-dkim",
+    "crates/talon-mail-mtasts",
+    "crates/talon-mail-tlsrpt",
+    "crates/talon-mail-bimi",
+    "crates/talon-mail-report",
+    "crates/talon-mail-mailtest",
+    "crates/talon-mail-blocklist",
+    "crates/talon-mail-health",
+    "crates/talon-mail-lookalike",
+    "crates/talon-mail-cli",
+    "crates/talon-mail-branding",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+license = "Apache-2.0 OR MIT"
+repository = "https://github.com/webfold-ai/talon"
+
+[workspace.dependencies]
+talon-mail-core = { version = "0.1.0", path = "crates/talon-mail-core" }
+talon-mail-dmarc = { version = "0.1.0", path = "crates/talon-mail-dmarc" }
+talon-mail-spf = { version = "0.1.0", path = "crates/talon-mail-spf" }
+talon-mail-dkim = { version = "0.1.0", path = "crates/talon-mail-dkim" }
+talon-mail-mtasts = { version = "0.1.0", path = "crates/talon-mail-mtasts" }
+talon-mail-tlsrpt = { version = "0.1.0", path = "crates/talon-mail-tlsrpt" }
+talon-mail-bimi = { version = "0.1.0", path = "crates/talon-mail-bimi" }
+talon-mail-report = { version = "0.1.0", path = "crates/talon-mail-report" }
+talon-mail-mailtest = { version = "0.1.0", path = "crates/talon-mail-mailtest" }
+talon-mail-blocklist = { version = "0.1.0", path = "crates/talon-mail-blocklist" }
+talon-mail-health = { version = "0.1.0", path = "crates/talon-mail-health" }
+talon-mail-lookalike = { version = "0.1.0", path = "crates/talon-mail-lookalike" }
+
+clap = { version = "4.6", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time"] }
+hickory-resolver = { version = "0.26", features = ["dnssec-aws-lc-rs"] }
+quick-xml = "0.43"
+idna = "1"
+unicode-security = "0.1"
+x509-parser = "0.18"
+aws-lc-rs = "1.20"
+base64 = "0.23"
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "_aws-lc-rs", "platform-verifier"] }
+flate2 = "1"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+mail-auth = { version = "0.17", features = ["arc", "generate"] }
+mail-parser = "0.11"

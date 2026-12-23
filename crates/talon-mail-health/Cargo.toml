@@ -1,0 +1,19 @@
+[package]
+name = "talon-mail-health"
+description = "Composed domain health scorecard"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+talon-mail-core = { workspace = true }
+talon-mail-dmarc = { workspace = true }
+talon-mail-spf = { workspace = true }
+talon-mail-dkim = { workspace = true }
+talon-mail-mtasts = { workspace = true }
+talon-mail-tlsrpt = { workspace = true }
+talon-mail-blocklist = { workspace = true }
+serde_json = { workspace = true }

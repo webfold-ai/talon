@@ -1,0 +1,13 @@
+[package]
+name = "talon-mail-blocklist"
+description = "DNSBL and URIBL checker with per-zone metadata"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+talon-mail-core = { workspace = true }
+serde_json = { workspace = true }
