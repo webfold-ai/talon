@@ -202,6 +202,23 @@ one `blocklist.listed` per zone), never one per message.
 `health check` also carries every finding of the composed checkers (dmarc,
 spf, dkim, mtasts, tlsrpt) with their own codes.
 
+## security contact (talon-mail-health)
+
+| code | severity | condition | reference |
+| --- | --- | --- | --- |
+| `security-contact.missing` | warn | no contact in `_security.<domain>` TXT and none in `/.well-known/security.txt` | RFC 9116 Section 2; the dnssecuritytxt draft |
+| `security-contact.published` | info | a contact is published and current | RFC 9116 Section 2 |
+| `security-contact.expired` | warn | `security_expires=` in DNS or `Expires:` in the file has passed | RFC 9116 Section 2.5.5; the dnssecuritytxt draft |
+| `security-contact.foreign` | info | a `Contact:` address points at a domain that is not this one | RFC 9116 Section 2.5.1 |
+| `security-contact.policy-self` | warn | the `Policy:` field points at the security.txt itself, not a policy page | RFC 9116 Section 2.5.8 |
+| `security-contact.dns.no-contact` | warn | the `_security` record exists but carries no `security_contact=` | the dnssecuritytxt draft |
+| `security-contact.file.no-contact` | warn | the security.txt has no `Contact:` | RFC 9116 Section 2.5.1 |
+| `security-contact.file.no-expires` | warn | the security.txt has no `Expires:` | RFC 9116 Section 2.5.5 |
+
+The reference implementation this check follows is the disclosure template's
+`tools/security_contact_check.py` in
+[Tasmanian-Cloud/vulnerability-disclosure-template](https://github.com/Tasmanian-Cloud/vulnerability-disclosure-template).
+
 ## lookalike (talon-mail-lookalike)
 
 | code | severity | condition | reference |

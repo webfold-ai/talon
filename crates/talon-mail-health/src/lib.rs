@@ -6,6 +6,8 @@
 //! a weighted sum over the categories, and the weights are printed in the
 //! facts.
 
+pub mod security_contact;
+
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::net::{TcpStream, ToSocketAddrs};
