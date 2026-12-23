@@ -211,7 +211,9 @@ cargo test --workspace                        # every member plus the root packa
 ```
 
 Bare `cargo` commands at the root still act on the `talon` package alone
-(`default-members`), so the quick start above is unchanged. [docs/mail-design.md](docs/mail-design.md)
+(`default-members`), so the quick start above is unchanged. The repository pins
+its toolchain in `rust-toolchain.toml`: the declared MSRV (`rust-version` in the
+workspace package), with rustfmt and clippy. [docs/mail-design.md](docs/mail-design.md)
 is the product design (the record, tenancy, hook options, the archive and the
 consumer contracts).
 

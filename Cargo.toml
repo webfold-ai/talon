@@ -93,7 +93,7 @@ members = [
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.98"
-license = "Apache-2.0 OR MIT"
+license = "Apache-2.0"
 repository = "https://github.com/webfold-ai/talon"
 
 [workspace.dependencies]

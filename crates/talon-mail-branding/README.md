@@ -3,9 +3,6 @@
 Server-side email signatures, disclaimers and external-sender banners for
 Talon Mail: one tenant rule set, one MIME message in, one branded MIME message out.
 
-The crate is standalone until the root workspace lands: its `Cargo.toml` carries
-an empty `[workspace]` table.
-
 ## The ordering law
 
 A signature or banner injected **after** DKIM signing breaks the signature. The
