@@ -19,6 +19,8 @@
 pub mod agentsec;
 pub mod evtx;
 pub mod regex_lite;
+pub mod sbom_inventory;
+pub mod sca_advisory;
 pub mod sigma_rule;
 pub mod skills;
 pub mod stix;
