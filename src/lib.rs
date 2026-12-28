@@ -19,6 +19,7 @@
 pub mod agentsec;
 pub mod evtx;
 pub mod regex_lite;
+pub mod sbom_identity_receipt;
 pub mod sbom_inventory;
 pub mod sca_advisory;
 pub mod sigma_rule;

@@ -132,7 +132,7 @@ fn valid(s: &str) -> bool {
     !s.is_empty() && s.len() <= MAX_TEXT_BYTES && !s.chars().any(char::is_control)
 }
 fn optional(s: &Option<String>) -> bool { s.as_deref().map_or(true, valid) }
-fn valid_key(key: &PackageKey) -> bool {
+pub(crate) fn valid_key(key: &PackageKey) -> bool {
     valid(&key.ecosystem) && valid(&key.name) && optional(&key.group) &&
         optional(&key.architecture) &&
         key.distribution.as_ref().map_or(true, |(kind, version)| valid(kind) && valid(version))
