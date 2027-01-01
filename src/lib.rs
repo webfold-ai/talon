@@ -16,6 +16,7 @@
 //! except the explicit file/db operations each function's name says it does.
 #![forbid(unsafe_code)]
 
+pub mod kubernetes;
 pub mod agentsec;
 pub mod evtx;
 pub mod regex_lite;
